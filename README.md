@@ -17,6 +17,8 @@
 | `extensions/gateway-discovery.ts` | 把网关 `/v1/models` 的模型自动注册给 pi（带缓存回退） | `~/.pi/agent/extensions/gateway-discovery.ts` |
 | `models.example.json` | `models.json` 样例：`local-cpa` provider + 14 条 `modelOverrides`（含 `thinkingLevelMap`，13 条标了 `reasoning`） | `~/.pi/agent/models.json` |
 | `scripts/probe-gateway-models.mjs` | 探测网关每个模型的能力（chat / thinking / tool_use），带限流重试 | 只读参考，放到哪里都能跑 |
+| `billion-context-setup.md` | 上下文压缩层 `billion-context`（`bili`）的安装配置记录：内联模式、三档提示词成本、五档压缩触发、压缩对前缀缓存的代价、资源实测、坑 | 只读参考，不用拷 |
+| `billion-context.example.json` | `bili` 配置样例：会话限流 64 槽 + `residentMaxBytes` 4 GiB + `hardMaxBytes` 256 MiB + `promptPack: lean` + `nudgeGrowthTokens: 80000` | `~/.config/billion-context/billion-context.json` |
 
 ## 三步起效
 
@@ -60,6 +62,17 @@ pi --list-models | grep -c '^local-cpa'          # 期望 18
 ```
 
 注意两点：扩展注册的模型会**整片替换**该 provider 的模型，所以原有模型元数据必须写在 `modelOverrides` 而不是 `models`；`thinkingLevelMap` 里的 `off` 必须映射成 `null`，否则选 `off` 会发出 `effort: high`。
+
+可选：要让长会话可逆压缩（块可逆、按增量折叠、支持 `decompress` 取回原文，细节见 [`billion-context-setup.md`](billion-context-setup.md)）：
+
+```bash
+npm install -g billion-context      # 需要 Node >= 22.5，走内置 node:sqlite
+bili plugin install pi              # 往 settings.json 的 packages 加 npm:billion-context
+mkdir -p ~/.config/billion-context
+cp billion-context.example.json ~/.config/billion-context/billion-context.json
+```
+
+三处要注意：它是 **inline 插件**，不起代理进程（所以 8787 / 18787 不适用，`bili doctor` 报 `processes: none` 属正常）；配置改动需要**重启 pi**，热重载只对 web UI 里改字段生效；装了它之后建议把 `settings.json` 里的 `compaction.enabled` 置 `true` 当兜底 —— bili 会取消 pi 的自动压缩，两者不是二选一。
 ## 验证
 
 ```bash

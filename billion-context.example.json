@@ -1,0 +1,12 @@
+{
+  "sessions": {
+    "max": 64,
+    "residentMaxBytes": 4294967296,
+    "hardMaxBytes": 268435456,
+    "warmMax": 0
+  },
+  "compress": {
+    "promptPack": "lean",
+    "nudgeGrowthTokens": 80000
+  }
+}
