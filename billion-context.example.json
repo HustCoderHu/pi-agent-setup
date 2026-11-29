@@ -1,5 +1,7 @@
 {
+  "logFile": "D:/softwares/coding/LLM/billion-context/state/bili.log",
   "sessions": {
+    "dir": "D:/softwares/coding/LLM/billion-context/sessions",
     "max": 64,
     "residentMaxBytes": 4294967296,
     "hardMaxBytes": 268435456,
@@ -7,6 +9,12 @@
   },
   "compress": {
     "promptPack": "lean",
-    "nudgeGrowthTokens": 80000
+    "nudgeGrowthTokens": 80000,
+    "maxContextLimit": "14%",
+    "emergencyThresholdPercent": "30%",
+    "minPressureBenefitTokens": 30000,
+    "ccr": {
+      "enabled": true
+    }
   }
 }

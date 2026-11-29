@@ -7,7 +7,7 @@
 | 文件 | 用途 | 新机器放到哪里 |
 |---|---|---|
 | `billion-context-setup.md` | 本文档：安装、配置、三档提示词代价、触发时机、资源、验证、坑 | 只读参考，不用拷 |
-| `billion-context.example.json` | 本机姿态的配置样例（限流 + `lean` 提示词包） | `~/.config/billion-context/billion-context.json` |
+| `billion-context.example.json` | 本机姿态的配置样例（限流 + `lean` 提示词包 + 压缩阈值 + 存储迁移到 D 盘） | `~/.config/billion-context/billion-context.json` |
 
 ## 1. 它是什么，不是什么
 
@@ -62,7 +62,9 @@ C:/Users/<用户名>/.config/billion-context/billion-context.json
 
 ```json
 {
+  "logFile": "D:/softwares/coding/LLM/billion-context/state/bili.log",
   "sessions": {
+    "dir": "D:/softwares/coding/LLM/billion-context/sessions",
     "max": 64,
     "residentMaxBytes": 4294967296,
     "hardMaxBytes": 268435456,
@@ -70,10 +72,18 @@ C:/Users/<用户名>/.config/billion-context/billion-context.json
   },
   "compress": {
     "promptPack": "lean",
-    "nudgeGrowthTokens": 80000
+    "nudgeGrowthTokens": 80000,
+    "maxContextLimit": "14%",
+    "emergencyThresholdPercent": "30%",
+    "minPressureBenefitTokens": 30000,
+    "ccr": {
+      "enabled": true
+    }
   }
 }
 ```
+
+`logFile` 和 `sessions.dir` 是本机磁盘路径，换机器要改，见下面"存储位置迁移"。
 
 | 键 | 默认 | 本机值 | 作用 |
 |---|---|---|---|
@@ -81,8 +91,16 @@ C:/Users/<用户名>/.config/billion-context/billion-context.json
 | `sessions.residentMaxBytes` | 4 GiB | 4 GiB | 常驻缓存的**上限**，装的是"解码后的会话状态"估算字节：消息对象（含工具结果正文）、压缩块、引用谱系、`prefix-affinity`。不含 CCR 原文（默认落盘后折叠，除非 `BILI_SESSION_CONTENT_STORE_PIN=1`）。计的是解码后大小，通常是原文的 3-5 倍 |
 | `sessions.hardMaxBytes` | 等于 `residentMaxBytes` | 256 MiB | 单会话真正超过这个才动手 | 
 | `sessions.warmMax` | 0 | 0 | 启动预热几个会话，`warmMaxBytes` 默认 64 MiB |
+| `logFile` | `<stateDir>/bili.log` | `D:/.../bili.log` | 日志文件路径，10 MB 轮转。**顶层键**，不在 `sessions` 或 `compress` 里 |
+| `sessions.dir` | `<dataDir>/sessions` | `D:/.../sessions` | 会话记录、`index.db`、CCR 内容存储所在目录。**它就是 `index.db` 那一层**，不是上层的 `billion-context/`，填的时候别多套一层 `sessions` |
 | `compress.promptPack` | 默认包 | `lean` | 换一套注入的提示词，见第 4 节 |
 | `compress.nudgeGrowthTokens` | 50000 | 80000 | 增量压缩的步长。同时压平内核的 `nudge.growthFloor` 和 `nudge.growthCap`，见第 5 节 |
+| `compress.maxContextLimit` | `"75%"` | `"14%"` | 压力带阈值，占**有效窗口**比例。1M 窗口下 `"75%"` 折合 700,848，对 270k 级别的长会话等于永久关闭；`"14%"` 折合 130,825 |
+| `compress.emergencyThresholdPercent` | `"95%"` | `"30%"` | 超大工具输出截断线，必须 >= `maxContextLimit`。`"30%"` 折合 280,339，刚好压在历史峰值上方 |
+| `compress.minPressureBenefitTokens` | `max(5000, 上限×1%)` | 30000 | 压力档防抖阀。**默认值跟着 `maxContextLimit` 走**：上限从 75% 压到 14% 后，默认会从 7,008 掉到 5,000，所以必须显式写，否则折叠反而更碎 |
+| `compress.ccr.enabled` | 代理模式 true / 插件模式关 | `true` | 超大工具结果换成占位符，用 `acp_retrieve` 取回原文。**插件模式必须显式写**，否则不武装，见第 6 节 |
+
+`"14%"` 和 `nudgeGrowthTokens: 80000` 是配对的：折后基线约 36k + 步长 80k = 116k，压力线 130,825，两条闸挨在一起 —— 日常靠增长档自然折，突发才撞压力带，不会互相打架。注意这里的百分比**不是硬上限**，硬墙是 `compress.modelContextLimit`（默认取模型声明的窗口，同时是 usage 分母和 preflight 截止线）。
 
 `sessions.max` 只约束**空闲**缓存态，活跃 / in-flight 会话不会被淘汰。本机把 `residentMaxBytes` 留在默认 4 GiB、`hardMaxBytes` 显式压到 256 MiB：前面那个是"缓存能占多少"，后面那个是"单个会话多胖就该断臂"。这是 per-process 的，多个客户端同时跑会叠加。
 
@@ -93,6 +111,84 @@ C:/Users/<用户名>/.config/billion-context/billion-context.json
 | 默认（什么都不配） | 空文件或不创建 | 先观察，别急着调 |
 | 本机（限流 + lean + 80k 步长） | 见上面 example | 会话多、想省常驻 token，且接受 80k 的折叠间隔，见第 4、5 节 |
 | 完全透明 | `{"passthrough": true}` | 只要它的代理/网关能力，不要任何注入 |
+
+### 存储位置迁移（把数据挪出 C 盘）
+
+`index.db` 是唯一持久副本，而且增长快：会话越用越大，开了 `ccr` 之后原文只进不出。想换盘的话，四个位置里有两个能用配置改、两个只能靠目录链接。
+
+| 位置 | 默认 | 能否用配置 | 相应键 |
+|---|---|---|---|
+| 会话索引 | `<dataDir>/sessions` | 能 | `sessions.dir`（env `BILI_SESSIONS_DIR`） |
+| 日志 | `<stateDir>/bili.log` | 能 | `logFile`（env `ACP_LOG_FILE`） |
+| 状态目录其余 | `<stateDir>` | **不能** | 源码里 `stateDir()` 写死，只能 junction |
+| CA 证书 | `<dataDir>/ca` | **不能** | 源码里 `caDir()` 写死，只能 junction |
+
+其中 `<dataDir>` = `~/.local/share/billion-context`，`<stateDir>` = `~/.local/state/billion-context`，Windows 下是 `C:/Users/<用户名>/.local/...`。
+
+`dist/agent/pi-native.js` 里确认 `sessions.dir` 的语义：
+
+```js
+function sessionsDir(){
+  const env = process.env.BILI_SESSIONS_DIR;
+  if (env && env.length > 0) return path.resolve(env);
+  const fromFile = sessionsDirFromConfigFile();
+  if (fromFile !== undefined) return fromFile;
+  return path.join(dataDir(), "sessions");
+}
+```
+
+迁移会话索引（库可以开着做，用 SQLite 自己的一致快照）：
+
+```bash
+mkdir -p D:/softwares/coding/LLM/billion-context/sessions
+
+node -e "
+const {DatabaseSync}=require('node:sqlite');const fs=require('fs');
+const src='C:/Users/<用户名>/.local/share/billion-context/sessions/index.db';
+const dst='D:/softwares/coding/LLM/billion-context/sessions/index.db';
+if(fs.existsSync(dst))fs.unlinkSync(dst);
+const db=new DatabaseSync(src,{readOnly:true});
+db.exec(\"VACUUM INTO '\"+dst+\"'\");
+db.close();"
+```
+
+`VACUUM INTO` 一举两得：在库还开着时取到一致快照（只读事务能看到 WAL 里已提交的数据），同时把 WAL 折进去、文件压实。本机 7,090,176 字节压实到 6.8 MB。校验：
+
+```bash
+node -e "
+const {DatabaseSync}=require('node:sqlite');
+const db=new DatabaseSync('D:/softwares/coding/LLM/billion-context/sessions/index.db',{readOnly:true});
+console.log(db.prepare('PRAGMA integrity_check').get());
+db.close();"
+```
+
+剩余两处没有配置键，用 junction（Windows 目录联接，不需要管理员权限）：
+
+```bash
+mkdir -p D:/softwares/coding/LLM/billion-context/state D:/softwares/coding/LLM/billion-context/ca
+
+mv ~/.local/state/billion-context/* D:/softwares/coding/LLM/billion-context/state/
+rmdir ~/.local/state/billion-context
+powershell -NoProfile -Command "New-Item -ItemType Junction -Path 'C:/Users/<用户名>/.local/state/billion-context' -Target 'D:/softwares/coding/LLM/billion-context/state'"
+
+mv ~/.local/share/billion-context/ca/* D:/softwares/coding/LLM/billion-context/ca/
+rmdir ~/.local/share/billion-context/ca
+powershell -NoProfile -Command "New-Item -ItemType Junction -Path 'C:/Users/<用户名>/.local/share/billion-context/ca' -Target 'D:/softwares/coding/LLM/billion-context/ca'"
+```
+
+**时序**：配置在下次启动才读。从改完配置到重启之间产生的压缩只会写进旧库，要带上就在重启前再跑一次上面的 `VACUUM INTO`。
+
+**验证**：重启后 `D:/.../sessions/` 里应出现 `index.db-wal` 和 `index.db-shm`（说明 D 盘成了活库）；`C:/.../share/billion-context/sessions/` 的时间戳不再变化；`acp_status` 里的 `blocks` 至少等于快照时的数量（本机 6）。旧目录确认无用后再删。
+
+**回滚**：`rmdir` 对 junction 只删链接、不动真实内容：
+
+```bash
+cmd //c rmdir "C:\Users\<用户名>\.local\state\billion-context"
+```
+
+然后把配置里 `sessions.dir` 和 `logFile` 两行删掉，回到默认。
+
+**一个坑**：`sessions.dir` 指向一个已存在的文件时，bili 会拒绝启动并明确报错，不静默回退到默认盘（防止数据又被写回快满的盘）。所以填之前确认那个路径是目录。
 
 ## 4. 提示词成本：三档，代价各不相同
 
@@ -124,8 +220,8 @@ C:/Users/<用户名>/.config/billion-context/billion-context.json
 |---|---|---|---|
 | 主动 | 模型自己判断，调 `compress` | ---- | 同一轮 assistant 输出里的 tool_call 参数，**零额外请求** |
 | 增长提醒 | 上次压完以来新增够多 | `nudgeGrowthTokens`（默认 50000，本机 80000）；增长门 = `max(20000, 0.45 × 步长)` = 36000 | 模型 |
-| 压力带 | 上下文占有效窗口的比例 | `maxContextLimit` `"75%"`，绕过增长门，但需 `minPressureBenefitTokens`（默认 max(5000, 窗口上限 × 1%)）才划算 | 模型 |
-| 紧急 | 逼近上限，先截断大工具输出 | `emergencyThresholdPercent` `"95%"`，必须 >= `maxContextLimit` | 模型 |
+| 压力带 | 上下文占有效窗口的比例 | 默认 `compress.maxContextLimit` `"75%"`，本机 `"14%"`（折合 130,825）；绕过增长门，但需 `minPressureBenefitTokens`（本机 30000）才划算 | 模型 |
+| 紧急 | 逼近上限，先截断大工具输出 | 默认 `emergencyThresholdPercent` `"95%"`，本机 `"30%"`（折合 280,339）；必须 >= `maxContextLimit` | 模型 |
 | 硬墙 | 超过 `modelContextLimit` | 折完还超就快速失败，不发上游 | ---- |
 
 运行时的判据在日志里长这样：
@@ -176,12 +272,14 @@ request: 246 msgs, inbound=517.4KiB, outbound=237.2KiB, local=177ms, view=ws-exp
 | 项 | 数值 |
 |---|---|
 | npm 包 | `unpackedSize` 65.7 MB，47 个文件，运行期依赖只有 `mysql2` + `zod` |
-| 磁盘 | `~/.local/share/billion-context` 约 9.6 MB（跑几小时后）。`sessions/index.db` 是**唯一持久副本**：默认 `storage.unified` 为 sqlite 且 `jsonWriter` 关，JSON 信封不落盘 |
-| 日志 | `~/.local/state/billion-context/bili.log`，10 MB 轮转，`logBudgetBytes` 256 MiB / `logRetentionHours` 48 |
+| 磁盘 | 本机已迁到 `D:/softwares/coding/LLM/billion-context/`（见第 3 节）：`sessions/index.db` 压实后 6.8 MB、`state/` 约 534 KB、`ca/` 276 KB。`index.db` 是**唯一持久副本**：默认 `storage.unified` 为 sqlite 且 `jsonWriter` 关，JSON 信封不落盘 |
+| 日志 | `bili.log`，10 MB 轮转，`logBudgetBytes` 256 MiB / `logRetentionHours` 48；默认在 `<stateDir>`，可用 `logFile` 改 |
 | 内存 | pi 进程实测 RSS 258 MB / Priv 330 MB（含内联引擎）。上限由 `residentMaxBytes` 控，见第 3 节 |
 | 网络 | 无云依赖，仅上述 fail-open 自检 |
 
 `archiveAfterDays` 默认 365。清理用 `bili storage gc`，要回收文件空间得加 `--vacuum full`。WAL 默认不截断，稳定在约 55 MB。
+
+开了 `compress.ccr` 之后 `index.db` 会只涨不降：设计决定是 `no cap and no eviction, ever`（#1282），原文信封跟着会话生命周期增长，没有任何自动回收机制。要缩只能 `bili storage gc --vacuum full`（SQLite 删行不还页）或删会话。`ccr.minToolTokens` 默认 4000，小于这个的工具结果不动。
 
 ## 7. 验证
 
@@ -246,7 +344,7 @@ bili plugin remove pi                 # 从 settings.json 的 packages 里摘掉
 npm uninstall -g billion-context      # 删包
 ```
 
-然后手动处理三处残留：`~/.config/billion-context/`（配置）、`~/.local/share/billion-context/`（会话索引，占空间最大）、`~/.local/state/billion-context/`（日志与注册表）。
+然后手动处理残留：`~/.config/billion-context/`（配置）、`<dataDir>`（会话索引，占空间最大）、`<stateDir>`（日志与注册表）。若按第 3 节做过存储迁移，后两处中一部分已是 junction，删之前先 `rmdir` 掉链接，别顺着链接把 D 盘真实数据删了。
 
 卸载后记得把 `~/.pi/agent/settings.json` 里的 `compaction.enabled` 留着 `true` —— 没了 bili 的超窗兜底，pi 自己的压缩就是唯一保险。
 
