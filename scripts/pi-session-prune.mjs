@@ -27,6 +27,21 @@
 //   - 改写后重新校验 parentId 链, 并把 leaf 条目放到最后一行
 //
 // 注意: 改写前请关闭正在使用该会话的 pi 进程, 否则内存里的旧树会覆盖回去。
+//
+// 上游相关讨论 (为什么只能绕开做):
+//   - issue #5366 Support delete branches in session tree (closed, 未实现)
+//     https://github.com/earendil-works/pi/issues/5366
+//     维护者 badlogic 2026-06-04: 可以用 tombstone 方案, 但当时在重构, 不想动 session 格式
+//   - issue #10420 Add leaf-only `pop` to sessions (closed, 未实现)
+//     https://github.com/earendil-works/pi/issues/10420
+//     提出 pop(targetId) 只删没有子节点的 leaf, 正是 Escape 回退留下废节点的场景
+//   - PR #9615 feat(coding-agent): add /forget command for context rollback (closed, 未合并)
+//     https://github.com/earendil-works/pi/pull/9615
+//     其 --hard 模式与本脚本思路一致: 把会话文件重写为保留路径, 不做备份
+//   - issue #8883 pi tree 能否添加一个丢失分支的功能 (closed, duplicate of #5366)
+//     https://github.com/earendil-works/pi/issues/8883
+//   以上都被项目的"新贡献者 issue 自动关闭"策略关掉, 1.7.0 的 dist 里搜不到
+//   tombstone / deleteBranch / pop 任何实现, CURRENT_SESSION_VERSION 仍是 3。
 
 import { readFileSync, writeFileSync, renameSync, copyFileSync, statSync, readdirSync, existsSync } from "node:fs";
 import { join, basename, resolve } from "node:path";
