@@ -1,0 +1,30 @@
+{
+  "$schema": "https://pi.dev/schemas/settings.schema.json",
+  "lastChangelogVersion": "1.7.0",
+  "compaction": {
+    "enabled": false
+  },
+  "enableSkillCommands": true,
+  "showHardwareCursor": true,
+  "autocompleteMaxVisible": 3,
+  "terminal": {
+    "showTerminalProgress": true
+  },
+  "enableInstallTelemetry": false,
+  "treeFilterMode": "default",
+  "warnings": {
+    "anthropicExtraUsage": true
+  },
+  "defaultProvider": "local-cpa",
+  "defaultModel": "ref-opg/deepseek-v4.1-flash",
+  "defaultThinkingLevel": "high",
+  "transport": "auto",
+  "tuiMode": "fullscreen",
+  "defaultProjectTrust": "always",
+  "modelThinkingLevels": {
+    "local-cpa/ref-opg/deepseek-v4.1-flash": "high"
+  },
+  "enabledModels": [
+    "local-cpa/ref-opg/deepseek-v4.1-flash"
+  ]
+}

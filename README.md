@@ -1,0 +1,79 @@
+# pi agent 配置包（换机器用）
+
+本目录是 pi coding agent 的**可移植配置**，从 `D:\docs\github_repo\LLM\.pi\agent`（即 `~/.pi/agent`，两者是同一个 junction）整理而来。目标是让新机器上**新建会话默认 `thinking=high`**、模型指向正确的 provider。
+
+| 文件 | 用途 | 新机器放到哪里 |
+|---|---|---|
+| `reasoning-and-models.md` | 完整配置文档：思考强度、provider/model、优先级、坑、验证 | 只读参考，不用拷 |
+| `settings.example.json` | 可移植的 `settings.json` 样例（已去掉机器相关键） | `~/.pi/agent/settings.json` |
+| `extensions/claude-hud.ts` | 可选：多行 footer（`think high` / 绝对上下文 token / 工具统计 / 缓存） | `~/.pi/agent/extensions/claude-hud.ts` |
+| `extensions/notify.ts` | 可选：桌面通知（任务完成 / 子代理结束 / 工具失败 / 需要人确认）。自绘置顶弹窗，不依赖 Windows toast，全屏终端前台下也可见 | `~/.pi/agent/extensions/notify.ts` |
+| `extensions/notify-popup.py` | 可选：上面那个弹窗本体（Python + tkinter，置顶卡片 + 系统通知音 + 标题取终端窗口名） | `~/.pi/agent/extensions/notify-popup.py` |
+| `desktop-notify-setup.md` | 桌面通知完整记录：为什么放弃 Windows toast（全屏前台横幅被系统压制）、popup 实现与样式、Claude Code hooks、四类验证脚本、资源实测、坑 | 只读参考，不用拷 |
+| `claude-code-to-pi-migration.md` | 从 Claude Code 迁移哪些组件（skills / commands / agents / MCP / hooks）的对照清单 | 只读参考，不用拷 |
+| `subagent-setup.md` | subagent 落地记录：为何放弃自建、选型依据、安装配置、内置 agent、FleetView 与 steer、Z: 盘 EISDIR 坑与验证 | 只读参考，不用拷 |
+| `subagents/config.json` | `npm:pi-subagents` 的可移植配置（关掉 under-editor async widget，只留 FleetView） | `~/.pi/agent/extensions/subagent/config.json` |
+| `gateway-model-discovery.md` | 网关模型自动发现完整记录：为何 `/model` 看不到 amdev/nvidia、pi 的模型数据源、`refreshModels` 扩展实现、`modelOverrides` 坑、`thinkingLevelMap` 默认映射表、网关模型实测 | 只读参考，不用拷 |
+| `extensions/gateway-discovery.ts` | 把网关 `/v1/models` 的模型自动注册给 pi（带缓存回退） | `~/.pi/agent/extensions/gateway-discovery.ts` |
+| `models.example.json` | `models.json` 样例：`local-cpa` provider + 14 条 `modelOverrides`（含 `thinkingLevelMap`，13 条标了 `reasoning`） | `~/.pi/agent/models.json` |
+| `scripts/probe-gateway-models.mjs` | 探测网关每个模型的能力（chat / thinking / tool_use），带限流重试 | 只读参考，放到哪里都能跑 |
+
+## 三步起效
+
+```bash
+# 1) 建目录（新机器上不要用 junction）
+mkdir -p ~/.pi/agent/extensions
+
+# 2) 拷配置
+cp settings.example.json ~/.pi/agent/settings.json
+cp extensions/claude-hud.ts ~/.pi/agent/extensions/claude-hud.ts
+```
+
+3. 配好 provider 凭据（`/login`，或 `<agent-dir>/models.json` 里的 `apiKey`），然后重启 `pi`。
+
+可选：要桌面通知，再补一份（细节见 [`desktop-notify-setup.md`](desktop-notify-setup.md)）：
+
+```bash
+# 先确认 python 可用（popup 后端用它画弹窗；只用 toast 后端可跳过）
+python -c "import tkinter; print('tk ok')"
+cp extensions/notify.ts ~/.pi/agent/extensions/notify.ts
+cp extensions/notify-popup.py ~/.pi/agent/extensions/notify-popup.py
+```
+
+可选：要 subagent 能力，装现成包（不要用官方示例自建，理由见 [`subagent-setup.md`](subagent-setup.md)）：
+
+```bash
+pi install npm:pi-subagents
+# 已有 HUD footer 的话，再关掉 under-editor widget
+mkdir -p ~/.pi/agent/extensions/subagent
+cp subagents/config.json ~/.pi/agent/extensions/subagent/config.json
+```
+
+Windows 上还需设 `PI_SUBAGENTS_TEMP_ROOT` 指向常规盘（TEMP 落在 RAM 盘等 `realpathSync.native` 会抛 EISDIR 的盘上时，子 agent 会跑成功但被判 failed，详见文档第七节）。
+
+可选：要让 `/model` 自动列出网关（如 `http://localhost:8317`）上的全部模型（细节见 [`gateway-model-discovery.md`](gateway-model-discovery.md)）：
+
+```bash
+cp extensions/gateway-discovery.ts ~/.pi/agent/extensions/gateway-discovery.ts
+cp models.example.json ~/.pi/agent/models.json   # 有现成 models.json 的话，只抄 modelOverrides 部分
+pi --list-models | grep -c '^local-cpa'          # 期望 18
+```
+
+注意两点：扩展注册的模型会**整片替换**该 provider 的模型，所以原有模型元数据必须写在 `modelOverrides` 而不是 `models`；`thinkingLevelMap` 里的 `off` 必须映射成 `null`，否则选 `off` 会发出 `effort: high`。
+## 验证
+
+```bash
+pi --print --tools bash 'run: echo LEVEL=$PI_REASONING_LEVEL P=$PI_PROVIDER M=$PI_MODEL'
+# 期望：LEVEL=high P=<你的 provider> M=<你的 model>
+```
+
+界面里确认：HUD 第二段显示 `think high`；内置 footer 右侧显示 `<model> • high`。
+
+配了网关自动发现的话，再确认：`/model` 能搜到 `amdev` / `nvidia` 前缀的模型，且 `/thinking` 里**没有** `off` 档（原因见 [`gateway-model-discovery.md`](gateway-model-discovery.md) 第 6 节）。
+
+## 两条必读
+
+- **`enabledModels` 非空时 `defaultModel` 被忽略**，启动用的是列表里第一个模型，并从 `modelThinkingLevels` 取等级 —— 所以目标模型必须排在第一位，或整个删掉 `enabledModels`。
+- **`settings.json` 只在进程启动时读取**，`/reload` 不会重读；已有会话会恢复记录里的等级，需 `/new` 或重启。
+
+细节、优先级表、`provider/modelId` 键拼接规则、常见静默失效原因，见 [`reasoning-and-models.md`](reasoning-and-models.md)。
