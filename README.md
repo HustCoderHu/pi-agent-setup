@@ -5,7 +5,7 @@
 | 文件 | 用途 | 新机器放到哪里 |
 |---|---|---|
 | `reasoning-and-models.md` | 完整配置文档：思考强度、provider/model、优先级、坑、验证 | 只读参考，不用拷 |
-| `settings.example.json` | 可移植的 `settings.json` 样例（已去掉机器相关键） | `~/.pi/agent/settings.json` |
+| `settings.example.json` | 当前在用的 `settings.json` 全量副本（只剔除机器相关/安装器记账键：`shellPath`、`extensionChangelogVersions`） | `~/.pi/agent/settings.json` |
 | `extensions/claude-hud.ts` | 可选：多行 footer（`think high` / 绝对上下文 token / 工具统计 / 缓存） | `~/.pi/agent/extensions/claude-hud.ts` |
 | `extensions/notify.ts` | 可选：桌面通知（任务完成 / 子代理结束 / 工具失败 / 需要人确认）。自绘置顶弹窗，不依赖 Windows toast，全屏终端前台下也可见 | `~/.pi/agent/extensions/notify.ts` |
 | `extensions/notify-popup.py` | 可选：上面那个弹窗本体（Python 标准库 + 原生 Win32 窗口，置顶卡片 + 系统通知音 + 标题取终端窗口名 + 不抢前台焦点） | `~/.pi/agent/extensions/notify-popup.py` |
