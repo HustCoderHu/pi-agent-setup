@@ -68,12 +68,19 @@ C:/Users/<用户名>/.config/billion-context/billion-context.json
     "max": 64,
     "residentMaxBytes": 4294967296,
     "hardMaxBytes": 268435456,
-    "warmMax": 0
+    "warmMax": 0,
+    "gc": {
+      "enabled": true,
+      "maxAgeDays": 28
+    }
+  },
+  "storage": {
+    "walJournalSizeLimitBytes": 67108864
   },
   "compress": {
     "promptPack": "lean",
     "nudgeGrowthTokens": 80000,
-    "maxContextLimit": "14%",
+    "maxContextLimit": "18.2%",
     "emergencyThresholdPercent": "30%",
     "minPressureBenefitTokens": 30000,
     "ccr": {
@@ -91,18 +98,46 @@ C:/Users/<用户名>/.config/billion-context/billion-context.json
 | `sessions.residentMaxBytes` | 4 GiB | 4 GiB | 常驻缓存的**上限**，装的是"解码后的会话状态"估算字节：消息对象（含工具结果正文）、压缩块、引用谱系、`prefix-affinity`。不含 CCR 原文（默认落盘后折叠，除非 `BILI_SESSION_CONTENT_STORE_PIN=1`）。计的是解码后大小，通常是原文的 3-5 倍 |
 | `sessions.hardMaxBytes` | 等于 `residentMaxBytes` | 256 MiB | 单会话真正超过这个才动手 | 
 | `sessions.warmMax` | 0 | 0 | 启动预热几个会话，`warmMaxBytes` 默认 64 MiB |
+| `sessions.gc` | 关 | `{ "enabled": true, "maxAgeDays": 28 }` | 会话清理。默认**关闭**，删除条件保守到几乎不会误伤，见第 6 节 |
+| `storage.walJournalSizeLimitBytes` | 0（不截断） | 67108864（64 MiB） | WAL 软上限，只在 checkpoint 后生效。默认 0 表示让 SQLite 自己长 |
 | `logFile` | `<stateDir>/bili.log` | `D:/.../bili.log` | 日志文件路径，10 MB 轮转。**顶层键**，不在 `sessions` 或 `compress` 里 |
 | `sessions.dir` | `<dataDir>/sessions` | `D:/.../sessions` | 会话记录、`index.db`、CCR 内容存储所在目录。**它就是 `index.db` 那一层**，不是上层的 `billion-context/`，填的时候别多套一层 `sessions` |
 | `compress.promptPack` | 默认包 | `lean` | 换一套注入的提示词，见第 4 节 |
 | `compress.nudgeGrowthTokens` | 50000 | 80000 | 增量压缩的步长。同时压平内核的 `nudge.growthFloor` 和 `nudge.growthCap`，见第 5 节 |
-| `compress.maxContextLimit` | `"75%"` | `"14%"` | 压力带阈值，占**有效窗口**比例。1M 窗口下 `"75%"` 折合 700,848，对 270k 级别的长会话等于永久关闭；`"14%"` 折合 130,825 |
+| `compress.maxContextLimit` | `"75%"` | `"18.2%"` | 压力带阈值，占**有效窗口**比例。1M 窗口下 `"75%"` 折合 700,848，对 270k 级别的长会话等于永久关闭；`"18.2%"` 折合 170,072 |
 | `compress.emergencyThresholdPercent` | `"95%"` | `"30%"` | 超大工具输出截断线，必须 >= `maxContextLimit`。`"30%"` 折合 280,339，刚好压在历史峰值上方 |
-| `compress.minPressureBenefitTokens` | `max(5000, 上限×1%)` | 30000 | 压力档防抖阀。**默认值跟着 `maxContextLimit` 走**：上限从 75% 压到 14% 后，默认会从 7,008 掉到 5,000，所以必须显式写，否则折叠反而更碎 |
+| `compress.minPressureBenefitTokens` | `max(5000, 上限×1%)` | 30000 | 压力档防抖阀。**默认值跟着 `maxContextLimit` 走**：上限从 75% 压到 18.2% 后，默认会从 7,008 掉到 5,000，所以必须显式写，否则折叠反而更碎 |
 | `compress.ccr.enabled` | 代理模式 true / 插件模式关 | `true` | 超大工具结果换成占位符，用 `acp_retrieve` 取回原文。**插件模式必须显式写**，否则不武装，见第 6 节 |
 
-`"14%"` 和 `nudgeGrowthTokens: 80000` 是配对的：折后基线约 36k + 步长 80k = 116k，压力线 130,825，两条闸挨在一起 —— 日常靠增长档自然折，突发才撞压力带，不会互相打架。注意这里的百分比**不是硬上限**，硬墙是 `compress.modelContextLimit`（默认取模型声明的窗口，同时是 usage 分母和 preflight 截止线）。
+`"18.2%"` 和 `nudgeGrowthTokens: 80000` 是配对的：折后基线约 36k + 步长 80k = 116k，压力线 170,072，间距约 54k —— 日常靠增长档自然折，压力带只在单轮暴涨时兜底。注意这里的百分比**不是硬上限**，硬墙是 `compress.modelContextLimit`（默认取模型声明的窗口，同时是 usage 分母和 preflight 截止线）。
 
 `sessions.max` 只约束**空闲**缓存态，活跃 / in-flight 会话不会被淘汰。本机把 `residentMaxBytes` 留在默认 4 GiB、`hardMaxBytes` 显式压到 256 MiB：前面那个是"缓存能占多少"，后面那个是"单个会话多胖就该断臂"。这是 per-process 的，多个客户端同时跑会叠加。
+
+### 参数单位：五类，写法不能混
+
+| 类型 | 正确写法 | 相关键 |
+|---|---|---|
+| 比例 | `0.182` 或 `"18.2%"` | `maxContextLimit`、`emergencyThresholdPercent`、`outputHeadroomMaxPct` |
+| token（十进制） | 裸数字，如 `80000` | `nudgeGrowthTokens`、`minPressureBenefitTokens`、`tierNudgeTokens.*`、`preserveRecentTokens` |
+| 字符 | 裸数字，如 `20000` | `minCompressRangeChars`、`maxSummaryLength`、`minSummaryLength` |
+| 字节（二进制） | 裸数字，如 `67108864` | `sessions.*Bytes`、`storage.walJournalSizeLimitBytes` |
+| 条数 | 裸数字，如 `64` | `sessions.max`、`preserveRecentMessages`、`maxEstimateHoldRounds` |
+
+三条硬规则：
+
+1. **只有 `modelContextLimit` 接受绝对 token**（`1000000` 或 `"100%"`，走 `resolveContextLimitValue`）。`maxContextLimit` / `emergencyThresholdPercent` / `outputHeadroomMaxPct` 只吃比例 —— `parsePercent` 对数字**原样返回**，写 `170000` 等于 17000000%，判定 `usage >= 170000` 永远为假，压力带静默失效，只留一条校验警告。
+2. **不支持 `k` / `M` 后缀**。`"80k"` 走 `Number("80k")` = `NaN`，同样是静默失效。所有数值键必须是裸 JSON 数字，不要加引号。
+3. **字符 ≠ token**。英文约 4 字符/token，中文约 1-2。`maxSummaryLength` 默认 20000 是**字符**：中文会话约合 10-20k token，英文只有 5k，同一份配置在两个语种下容量差 2-4 倍。
+
+校验不通过只是警告，不拒绝配置：
+
+```js
+console.warn(`[acp-kernel] Config validation warnings: ${errors.join("; ")}. Thresholds may not fire correctly.`)
+```
+
+所以 `minContextLimitPct`（内核默认 0.45，没有暴露成配置键）恒大于你的 `maxContextLimitPct` 时，每轮都会刷一条 `nudge.minContextLimitPct must not exceed nudge.maxContextLimitPct` —— 纯噪音，阈值照常生效。
+
+另外 `nudgeGrowthTokens` 会把内核的 `nudge.growthFloor` 和 `nudge.growthCap` **同时**设成这个值，而内核的派生逻辑是 `min(cap, max(floor, window × growthRatio))`，两者相等时结果恒等于它本身 —— 所以步长与窗口大小无关，是固定值，这就是文档里说的"flattens the adaptive band"。
 
 ### 三种可选姿态
 
@@ -220,7 +255,7 @@ cmd //c rmdir "C:\Users\<用户名>\.local\state\billion-context"
 |---|---|---|---|
 | 主动 | 模型自己判断，调 `compress` | ---- | 同一轮 assistant 输出里的 tool_call 参数，**零额外请求** |
 | 增长提醒 | 上次压完以来新增够多 | `nudgeGrowthTokens`（默认 50000，本机 80000）；增长门 = `max(20000, 0.45 × 步长)` = 36000 | 模型 |
-| 压力带 | 上下文占有效窗口的比例 | 默认 `compress.maxContextLimit` `"75%"`，本机 `"14%"`（折合 130,825）；绕过增长门，但需 `minPressureBenefitTokens`（本机 30000）才划算 | 模型 |
+| 压力带 | 上下文占有效窗口的比例 | 默认 `compress.maxContextLimit` `"75%"`，本机 `"18.2%"`（折合 170,072）；绕过增长门，但需 `minPressureBenefitTokens`（本机 30000）才划算 | 模型 |
 | 紧急 | 逼近上限，先截断大工具输出 | 默认 `emergencyThresholdPercent` `"95%"`，本机 `"30%"`（折合 280,339）；必须 >= `maxContextLimit` | 模型 |
 | 硬墙 | 超过 `modelContextLimit` | 折完还超就快速失败，不发上游 | ---- |
 
@@ -277,7 +312,9 @@ request: 246 msgs, inbound=517.4KiB, outbound=237.2KiB, local=177ms, view=ws-exp
 | 内存 | pi 进程实测 RSS 258 MB / Priv 330 MB（含内联引擎）。上限由 `residentMaxBytes` 控，见第 3 节 |
 | 网络 | 无云依赖，仅上述 fail-open 自检 |
 
-`archiveAfterDays` 默认 365。清理用 `bili storage gc`，要回收文件空间得加 `--vacuum full`。WAL 默认不截断，稳定在约 55 MB。
+`archiveAfterDays` 默认 365。清理用 `bili storage gc`，要回收文件空间得加 `--vacuum full`（离线独占写锁，耗时与库大小成正比，先跑 `--dry-run` 看计划）。WAL 默认不截断（本机历史高水位约 55 MB），`storage.walJournalSizeLimitBytes` 可以设软上限，本机 64 MiB，只在 checkpoint 后生效。
+
+`sessions.gc` 默认关闭，这是产品决定不是疏漏：`off by default - session files are user data, no silent deletion policy`。本机开成 `{ "enabled": true, "maxAgeDays": 28 }`。它的删除条件相当保守 —— 空闲超过 `maxAgeDays`、**从未压缩过**、最新请求体不超过 `maxTokens`（默认 1,000,000）三条同时成立才删，压缩过的会话永不删除，每次删除还会写审计日志。所以它碰不到你真正在意的会话。
 
 开了 `compress.ccr` 之后 `index.db` 会只涨不降：设计决定是 `no cap and no eviction, ever`（#1282），原文信封跟着会话生命周期增长，没有任何自动回收机制。要缩只能 `bili storage gc --vacuum full`（SQLite 删行不还页）或删会话。`ccr.minToolTokens` 默认 4000，小于这个的工具结果不动。
 

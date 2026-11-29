@@ -17,8 +17,8 @@
 | `extensions/gateway-discovery.ts` | 把网关 `/v1/models` 的模型自动注册给 pi（带缓存回退） | `~/.pi/agent/extensions/gateway-discovery.ts` |
 | `models.example.json` | `models.json` 样例：`local-cpa` provider + 14 条 `modelOverrides`（含 `thinkingLevelMap`，13 条标了 `reasoning`） | `~/.pi/agent/models.json` |
 | `scripts/probe-gateway-models.mjs` | 探测网关每个模型的能力（chat / thinking / tool_use），带限流重试 | 只读参考，放到哪里都能跑 |
-| `billion-context-setup.md` | 上下文压缩层 `billion-context`（`bili`）的安装配置记录：内联模式、三档提示词成本、五档压缩触发、压缩阈值调优、压缩对前缀缓存的代价、存储迁移到别的盘、资源实测、坑 | 只读参考，不用拷 |
-| `billion-context.example.json` | `bili` 配置样例：64 槽 + `residentMaxBytes` 4 GiB + `hardMaxBytes` 256 MiB + `promptPack: lean` + `nudgeGrowthTokens: 80000` + `maxContextLimit` 14% + `emergencyThresholdPercent` 30% + `minPressureBenefitTokens` 30000 + `ccr` + 存储迁到 D 盘 | `~/.config/billion-context/billion-context.json`（`logFile` / `sessions.dir` 两行改成自己机器的路径） |
+| `billion-context-setup.md` | 上下文压缩层 `billion-context`（`bili`）的安装配置记录：内联模式、三档提示词成本、参数单位（比例/token/字符/字节）、五档压缩触发、压缩阈值调优、压缩对前缀缓存的代价、存储迁移到别的盘、gc 与 WAL、资源实测、坑 | 只读参考，不用拷 |
+| `billion-context.example.json` | `bili` 配置样例：64 槽 + `residentMaxBytes` 4 GiB + `hardMaxBytes` 256 MiB + `promptPack: lean` + `sessions.gc` 28 天 + `nudgeGrowthTokens: 80000` + `maxContextLimit` 18.2% + `emergencyThresholdPercent` 30% + `minPressureBenefitTokens` 30000 + `ccr` + WAL 上限 64 MiB + 存储迁到 D 盘 | `~/.config/billion-context/billion-context.json`（`logFile` / `sessions.dir` 两行改成自己机器的路径） |
 
 ## 三步起效
 

@@ -5,12 +5,19 @@
     "max": 64,
     "residentMaxBytes": 4294967296,
     "hardMaxBytes": 268435456,
-    "warmMax": 0
+    "warmMax": 0,
+    "gc": {
+      "enabled": true,
+      "maxAgeDays": 28
+    }
+  },
+  "storage": {
+    "walJournalSizeLimitBytes": 67108864
   },
   "compress": {
     "promptPack": "lean",
     "nudgeGrowthTokens": 80000,
-    "maxContextLimit": "14%",
+    "maxContextLimit": "18.2%",
     "emergencyThresholdPercent": "30%",
     "minPressureBenefitTokens": 30000,
     "ccr": {
