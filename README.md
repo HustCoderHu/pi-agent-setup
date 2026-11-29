@@ -17,6 +17,7 @@
 | `extensions/gateway-discovery.ts` | 把网关 `/v1/models` 的模型自动注册给 pi（带缓存回退） | `~/.pi/agent/extensions/gateway-discovery.ts` |
 | `models.example.json` | `models.json` 样例：`local-cpa` provider + 14 条 `modelOverrides`（含 `thinkingLevelMap`，13 条标了 `reasoning`） | `~/.pi/agent/models.json` |
 | `scripts/probe-gateway-models.mjs` | 探测网关每个模型的能力（chat / thinking / tool_use），带限流重试 | 只读参考，放到哪里都能跑 |
+| `scripts/pi-session-prune.mjs` | 清理会话文件里的死分叉：Escape 回退重发会在同一个 jsonl 里留下旁支，pi 没有删除 API，这个脚本按当前 leaf 重写文件（默认 dry-run，`--write` 前自动备份） | 只读参考，`node scripts/pi-session-prune.mjs <session.jsonl\|目录>` |
 | `billion-context-setup.md` | 上下文压缩层 `billion-context`（`bili`）的安装配置记录：内联模式、三档提示词成本、参数单位（比例/token/字符/字节）、五档压缩触发、压缩阈值调优、压缩对前缀缓存的代价、存储迁移到别的盘、gc 与 WAL、资源实测、坑 | 只读参考，不用拷 |
 | `billion-context.example.json` | `bili` 配置样例：64 槽 + `residentMaxBytes` 4 GiB + `hardMaxBytes` 256 MiB + `promptPack: lean` + `sessions.gc` 28 天 + `nudgeGrowthTokens: 80000` + `maxContextLimit` 18.2% + `emergencyThresholdPercent` 30% + `minPressureBenefitTokens` 30000 + `ccr` + WAL 上限 64 MiB + 存储迁到 D 盘 | `~/.config/billion-context/billion-context.json`（`logFile` / `sessions.dir` 两行改成自己机器的路径） |
 
@@ -90,3 +91,29 @@ pi --print --tools bash 'run: echo LEVEL=$PI_REASONING_LEVEL P=$PI_PROVIDER M=$P
 - **`settings.json` 只在进程启动时读取**，`/reload` 不会重读；已有会话会恢复记录里的等级，需 `/new` 或重启。
 
 细节、优先级表、`provider/modelId` 键拼接规则、常见静默失效原因，见 [`reasoning-and-models.md`](reasoning-and-models.md)。
+
+## 清理会话里的死分叉
+
+Escape 回退消息再重发、`/tree` 里换分支，都会在**同一个** jsonl 里留下旁支（`id`/`parentId` 树）。pi 1.7.0 的 `SessionManager` 只有 `branch()`/`resetLeaf()`，源码注释写明条目「cannot be modified or deleted」，所以没有内置清理命令。
+
+用脚本按当前 leaf 重写文件：
+
+```bash
+# 先看报告（默认 dry-run，不改文件）
+node scripts/pi-session-prune.mjs ~/.pi/agent/sessions/--D--docs-github_repo-LLM--
+
+# 确认后真改（自动备份为 <文件>.bak.<时间戳>）
+node scripts/pi-session-prune.mjs ~/.pi/agent/sessions/--D--docs-github_repo-LLM-- --write
+
+# 只清小的：保留条目数 > 10 的废弃大分支
+node scripts/pi-session-prune.mjs <会话目录> --max-dead 10 --write
+
+# 指定停在哪个条目（默认文件最后一行，也是 pi 加载时的 leaf）
+node scripts/pi-session-prune.mjs <file.jsonl> --keep <entryId> --write
+```
+
+要点：
+
+- 模型上下文只走当前分支，死分叉本来就不进上下文 —— 实测 19 个真实会话裁剪前后 `buildSessionContext()` 输出逐字节相同，**不改变模型看到的历史**，省的是文件体积（实测 1.25 MB / 13.8%）和 `/tree` 的清爽度。
+- 改写前先关掉正在用该会话的 pi 进程，否则内存里的旧树会写回去。
+- 保留条目按原始行写回；`compaction.firstKeptEntryId` 落在待删分支上时会拒绝改写；指向被删条目的 `context_edit`/`label` 会被丢弃并在报告里列出。
