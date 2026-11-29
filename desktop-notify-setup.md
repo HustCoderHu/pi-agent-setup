@@ -9,7 +9,7 @@
 | 侧 | 实现 | 触发 |
 |---|---|---|
 | pi | `~/.pi/agent/extensions/notify.ts` + `notify-popup.py` | 任务结束 / 子代理结束 / 工具失败 / 需要人确认 |
-| Claude Code | `.claude/settings.json` 的 4 条 hooks, **目前仍调 `toasty.exe`** (待迁移, 见第四节) | 同上四类事件 |
+| Claude Code | `.claude/settings.json` 的 4 条 hooks, 调同一个 `notify-popup.py` (2026-11-29 从 toasty 迁过来) | 同上四类事件 |
 
 核心结论: **不再使用 Windows toast 通道**(BurntToast / toasty 都属于这条路), 改为自绘置顶窗口. 原因只有一个 —— toast 横幅在"全屏应用在前台"时会被系统静默压掉, 通知只进通知中心. pi 的 TUI 就是全屏, 所以 toast 在你的主力场景里等于没有.
 
@@ -49,50 +49,62 @@ popup 后端只需要 Python 3 + Tk(标准库, 无第三方包):
 python -c "import tkinter; print('Tk', tkinter.TkVersion)"   # 期望 Tk 8.6
 ```
 
-toasty 已不再是 pi 侧依赖, 可以卸载(`rm ~/bin/toasty.exe` 并清 `Notifications\Settings` 里的残留键). **但先看第四节**: Claude Code 的 4 条 hook 目前还在调它.
+toasty 现在两侧都不再使用 (2026-11-29 已把 Claude Code 那 4 条 hook 也换成 popup 写法), 可以彻底清掉:
+
+```bash
+rm ~/bin/toasty.exe
+toasty --uninstall 2>/dev/null      # 若当初跑过 --install, 先卸再删
+reg delete "HKCU\SOFTWARE\Classes\AppUserModelId\Toasty.CLI.Notification" /f 2>/dev/null
+toast --status 2>/dev/null; true
+```
+
+清完不影响任何功能. 第二、九节关于 toasty 的内容只当历史与教训留着.
 
 ## 四、Claude Code 侧 hooks
 
-`.claude/settings.json` 现状(**仍指向 toasty**, 迁移前别删 exe):
+`.claude/settings.json` 现状(2026-11-29 已从 toasty 换成 popup, 与 pi 侧同一个脚本):
 
 ```json
 {
   "hooks": {
     "Notification": [
       { "matcher": "", "hooks": [
-        { "type": "command", "command": "C:/Users/<user>/bin/toasty.exe \"Needs your attention\" -t \"Claude Code Alert\"", "timeout": 5 }
+        { "type": "command", "command": "python C:/Users/<user>/.pi/agent/extensions/notify-popup.py \"Claude Code\" \"Needs your attention\"", "timeout": 5 }
       ]}
     ],
     "PostToolUseFailure": [
       { "matcher": "", "hooks": [
-        { "type": "command", "command": "C:/Users/<user>/bin/toasty.exe \"Tool use failed\" -t \"Claude Code\"", "timeout": 5 }
+        { "type": "command", "command": "python C:/Users/<user>/.pi/agent/extensions/notify-popup.py \"Claude Code\" \"Tool use failed\"", "timeout": 5 }
       ]}
     ],
     "Stop": [
       { "matcher": "", "hooks": [
-        { "type": "command", "command": "C:/Users/<user>/bin/toasty.exe \"Task complete\" -t \"Claude Code\"", "timeout": 5 }
+        { "type": "command", "command": "python C:/Users/<user>/.pi/agent/extensions/notify-popup.py \"Claude Code\" \"Task complete\"", "timeout": 5 }
       ]}
     ],
     "SubagentStop": [
       { "matcher": "", "hooks": [
-        { "type": "command", "command": "C:/Users/<user>/bin/toasty.exe \"Subagent finished\" -t \"Claude Code\"", "timeout": 5 }
+        { "type": "command", "command": "python C:/Users/<user>/.pi/agent/extensions/notify-popup.py \"Claude Code\" \"Subagent finished\"", "timeout": 5 }
       ]}
     ]
   }
 }
 ```
 
-要跟 pi 统一成 popup 后端, 把每条命令换成(标题会自动取终端窗口名, 第一个参数只是兜底):
-
-```
-python C:/Users/<user>/.pi/agent/extensions/notify-popup.py "Claude Code" "Task complete"
-```
-
 要点:
 
+- **参数顺序与 toasty 相反**: `notify-popup.py` 第一个是标题, 第二个才是正文 (toasty 是正文在前, 标题用 `-t`).
+- 标题会自动取终端窗口名, 第一个参数只是兜底. 想强制显示 `Claude Code`, 加 `PI_NOTIFY_TITLE=given`.
 - `PreToolUse` 里那条 `rtk hook claude` 不要动, 与本主题无关.
-- `timeout` 单位是秒; popup 后端是 detached 起进程, 命令本身毫秒级返回.
+- `timeout` 单位是秒; popup 是 detached 起进程, 命令本身毫秒级返回, `timeout: 5` 绰绰有余.
 - hook 的 stdin 会被 Claude Code 喂 JSON, 这里不读 stdin, 无影响.
+- 改完至少验两道: `python -c "import json;json.load(open('.claude/settings.json',encoding='utf-8'));print('JSON OK')"`, 再按 hook 的方式跑一次完整命令 (`cmd /c '<上面的 command>'`) 看是否弹窗.
+
+历史对照 (toasty 写法, 已废弃):
+
+```
+C:/Users/<user>/bin/toasty.exe "<正文>" -t "<标题>"
+```
 
 ## 五、pi 侧扩展
 

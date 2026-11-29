@@ -158,4 +158,4 @@ pi 的 `skills` / `prompts` / `extensions` 支持绝对路径与 `~`，可以直
 3. `pi install npm:pi-subagents` + 迁 `my-ge.md`（先做工具名映射）
 4. 从 superpowers 挑 3 个模板到 `~/.pi/agent/prompts/`
 5. 挑 superpowers 的 TDD / systematic-debugging / brainstorming 三个 skill
-6. 想删旧 hook 就从 `.claude/settings.json` 去掉 `rtk hook claude`（不影响 pi，只是避免两边重复）；toast 那 4 条在 pi 侧已换为置顶弹窗，但 `.claude/settings.json` 里仍指向 toasty，迁移写法见 [`desktop-notify-setup.md`](desktop-notify-setup.md)
+6. 想删旧 hook 就从 `.claude/settings.json` 去掉 `rtk hook claude`（不影响 pi，只是避免两边重复）；toast 那 4 条在两侧都已换成置顶弹窗，见 [`desktop-notify-setup.md`](desktop-notify-setup.md)
