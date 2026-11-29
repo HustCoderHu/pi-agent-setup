@@ -2,7 +2,8 @@
  * Pi notify extension - 桌面提示.
  *
  * 后端:
- *   popup  Windows. 右上角置顶卡片(notify-popup.py, tkinter), 全屏终端在前台也可见.
+ *   popup  Windows. 右上角置顶卡片(notify-popup.py, 原生 Win32 窗口), 全屏终端在前台也可见,
+ *          且不抢前台焦点(WS_EX_NOACTIVATE + SW_SHOWNOACTIVATE, 不是 tkinter).
  *   osc    非 Windows. 终端 OSC 777/99 通知.
  *
  * 历史: 原先走 toasty.exe 的原生 toast, 但当前台窗口是全屏应用(pi 的 TUI 就是)时,
@@ -46,7 +47,7 @@ function runPopup(title: string, body: string): void {
 		windowsHide: true,
 	});
 	child.on("error", () => {
-		// python 缺失或 tkinter 不可用时静默忽略
+		// python 缺失时静默忽略
 	});
 	child.unref();
 }

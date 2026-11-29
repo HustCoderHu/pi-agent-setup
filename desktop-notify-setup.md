@@ -21,7 +21,8 @@
 |---|---|---|
 | 1 | PowerShell `New-BurntToastNotification` | 每次起 `powershell.exe`, 冷启动 ~1.4s; `-Sound 'Alarm1'` 参数校验直接报错(合法集只有 `Alarm` + `Alarm2..Alarm10`); 本机 PowerShellGet 坏了, 模块无法升级 |
 | 2 | [toasty](https://github.com/shanselman/toasty) v0.8.1 单文件 exe | 冷启动降到毫秒级, 但**全屏前台时浏览器/终端会把横幅压掉**, 只留通知中心记录 |
-| 3 | 自绘 tkinter 置顶窗口 | 当前方案. 不依赖 toast 通道, 全屏终端前台下也能画在上面 |
+| 3 | 自绘 tkinter 置顶窗口 | 不依赖 toast 通道, 全屏终端前台下也能画在上面; 但 Tk 在 map 窗口时会自己激活窗口, **弹窗抢前台焦点**, 见 6.1 |
+| 4 | 自绘原生 Win32 窗口 | 当前方案. `CreateWindowExW(WS_EX_NOACTIVATE)` + `ShowWindow(SW_SHOWNOACTIVATE)` 建窗即不激活, 从根上不抢焦点 |
 
 ### 2.1 当年是怎么定位到"被系统压掉"的
 
@@ -43,10 +44,10 @@
 
 ## 三、依赖
 
-popup 后端只需要 Python 3 + Tk(标准库, 无第三方包):
+popup 后端只需要 Python 3 标准库(ctypes 调 user32/gdi32, 不用第三方包, 也不再需要 Tk):
 
 ```bash
-python -c "import tkinter; print('Tk', tkinter.TkVersion)"   # 期望 Tk 8.6
+python -c "import ctypes; print(ctypes.windll.user32)"   # 能打出来就行
 ```
 
 toasty 现在两侧都不再使用 (2026-11-29 已把 Claude Code 那 4 条 hook 也换成 popup 写法), 可以彻底清掉:
@@ -142,26 +143,47 @@ C:/Users/<user>/bin/toasty.exe "<正文>" -t "<标题>"
 
 ## 六、弹窗本体与样式
 
-`notify-popup.py` 关键实现:
+`notify-popup.py` 关键实现(原生 Win32, 无 tkinter):
 
-- `Toplevel` + `overrideredirect(True)` + `attributes("-topmost", True)`: 无边框置顶, 全屏终端前台下仍能画在上面
+- `CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST, ..., WS_POPUP, ...)`: 建窗就带 NOACTIVATE; 再用 `ShowWindow(SW_SHOWNOACTIVATE)` 显示, 全程不激活, 前台焦点留在用户原窗口
+- Tk 不能用(见 6.1): 它在 map 时会自己激活窗口, 事后 `SetForegroundWindow` 只能补救, 而且后台进程常被前台锁拒绝
 - **标题默认取终端窗口名**: `CreateToolhelp32Snapshot` 建 pid->ppid 表, 沿父进程链上行最多 10 层, 每层用 `EnumWindows` 找该 pid 名下第一个"可见且有标题"的顶层窗口, 取 `GetWindowTextW`. 多开 pi 时能区分是哪个窗口. 拿不到退 `GetForegroundWindow`, 再没有才用扩展传的 `Pi`
+- **定位跟着终端走**: 用同一个父链窗口 `MonitorFromWindow` 找显示器(找不到才用鼠标所在显示器), 取该显示器 `rcWork` 的右上角; 多显示器下不会弹到别的屏
+- 绘制: `WM_PAINT` 里 `FillRect`(描边 1px + 底色) + `SetBkMode(TRANSPARENT)` + `DrawTextW`, 标题 `DT_SINGLELINE | DT_END_ELLIPSIS`, 正文 `DT_WORDBREAK`; 高度先用 `DT_CALCRECT` 量出来再开窗
+- 尺寸: `SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2)`, 尺寸/字号都按目标显示器有效 DPI (`shcore.GetDpiForMonitor`) 缩放, 96 dpi 下宽 680
+- Win11 圆角: `DwmSetWindowAttribute(DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND)`, 老系统调用失败忽略
 - 声音: `winsound.PlaySound("SystemNotification", SND_ALIAS | SND_ASYNC | SND_NODEFAULT)`, 失败退 `MessageBeep()`
-- 8 秒自动消失, 点击任意位置立即关, 长文本按 `wraplength` 折行, 标题超 56 字符截断加 `...`
+- 8 秒自动消失(`SetTimer` + `WM_TIMER`), 点击任意位置立即关(`WM_LBUTTONDOWN`), 标题超 56 字符截断加 `...`
 
-样式常量 (要微调直接改这几个):
+样式常量 (96 dpi 逻辑像素, 实际按 DPI 缩放; 要微调直接改这几个):
 
 | 常量 | 值 | 说明 |
 |---|---|---|
-| `TITLE_FONT_SIZE` | 19 | Segoe UI bold, `#8ab4f8` |
-| `BODY_FONT_SIZE` | 16 | Segoe UI, `#e6e6e6` |
+| `TITLE_FONT_PT` | 19 | Segoe UI bold, `#8ab4f8` |
+| `BODY_FONT_PT` | 16 | Segoe UI, `#e6e6e6` |
 | `WIDTH` | 680 | 卡片宽 |
 | `MIN_HEIGHT` | 213 | 最小高; 内容多会更高 |
 | `MARGIN_X` / `MARGIN_Y` | 24 | 距右边 / 距顶 |
 | `TIMEOUT_MS` | 8000 | 停留时长 |
-| `BG` / `BORDER` | `#1f2430` / `#3b4b63` | 卡片底色 / 描边 |
+| `BG` / `BORDER` | `#1f2430` / `#3b4b63` | 卡片底色 / 描边 (常量是 COLORREF `0x00BBGGRR`) |
 
-实测窗口矩形(主屏 1920x1080): `680x213 @ (1216,24)`, 右上角.
+实测窗口矩形(左屏 1920x1080, 工作区右边界为 0): `680x213 @ (-704,24)`, 该屏右上角.
+
+### 6.1 为什么弃用 tkinter: 它抢焦点
+
+现象: 通知一弹, 光标就从终端(或 `/settings` 面板)跑到弹窗上, 用户正在输的东西丢焦点.
+
+实测(Windows 11, Tk 8.6):
+
+| 做法 | 结果 |
+|---|---|
+| `Toplevel` + `overrideredirect` + `deiconify` | 抢焦点 |
+| 先 `withdraw`, `update_idletasks` 后给 wrapper 打 `WS_EX_NOACTIVATE` 再 `deiconify` | 仍然抢焦点(Tk 在 map 里自己 `SetForegroundWindow`) |
+| 同上, 改用 `ShowWindow(SW_SHOWNOACTIVATE)` 直接显示 | 仍然抢焦点(Tk 空闲时又把焦点拉回自己的窗口) |
+| 事后 `SetForegroundWindow(prev)` 还焦点 | 有时能还, 有时被前台锁拒绝, 且用户可见闪一下 |
+| 原生 `CreateWindowExW(WS_EX_NOACTIVATE)` + `SW_SHOWNOACTIVATE` | 不抢(实测前台句柄全程不变) |
+
+自检办法: 记下 `GetForegroundWindow()`, 跑 `python notify-popup.py Pi "Task complete"`, 再看前台句柄是否变了(7.3 的脚本已经把这两步写进去了). 想看像素证据用 `PrintWindow(hwnd, hdc, PW_RENDERFULLCONTENT)` 截窗口, 再 `GetDIBits` 存 PNG.
 
 ## 七、验证与取证
 
@@ -209,29 +231,36 @@ node smoke.mjs
 
 期望: `registered: agent_settled, tool_result, ui_prompt_start, cmd:notify`, 打印 `Notifications on (popup)`, 打出 `smoke ok`, 期间 4 次弹窗.
 
-### 7.3 窗口矩形 (最硬的判据, 不需要人盯屏)
+### 7.3 窗口矩形与焦点 (最硬的判据, 不需要人盯屏)
 
 ```bash
 python - <<'EOF'
 import ctypes, ctypes.wintypes as wt, os, subprocess, sys, time
 u32 = ctypes.windll.user32; u32.SetProcessDPIAware()
+fg_before = u32.GetForegroundWindow()
 p = subprocess.Popen([sys.executable, r"C:/Users/<user>/.pi/agent/extensions/notify-popup.py", "Pi", "probe"],
                      stderr=subprocess.PIPE, text=True, env={**os.environ, "PI_NOTIFY_DEBUG": "1"})
 time.sleep(2.0)
+popup = []
 @ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
 def cb(hwnd, _):
     pid = wt.DWORD(); u32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
     if pid.value == p.pid and u32.IsWindowVisible(hwnd):
         r = wt.RECT(); u32.GetWindowRect(hwnd, ctypes.byref(r))
+        popup.append(hwnd)
         print(f"visible size={r.right-r.left}x{r.bottom-r.top} at ({r.left},{r.top})")
     return True
 u32.EnumWindows(cb, 0)
+fg_now = u32.GetForegroundWindow()
+print(f"foreground unchanged={fg_now == fg_before} (stolen={bool(popup) and fg_now == popup[0]})")
 print("title:", p.stderr.readline().strip())
 p.wait(timeout=20)
 EOF
 ```
 
-期望 `visible size=680x213 at (1216,24)`, 以及 `title='<终端窗口名>'`.
+期望 `visible size=680x213 at (该屏工作区右边界-704,24)`, `foreground unchanged=True`, 以及 `title='<终端窗口名>'`. 单屏 1920x1080 时位置是 `(1216,24)`.
+
+> 历史坑: tkinter 版这里会打 `foreground unchanged=False (stolen=True)`.
 
 ### 7.4 全屏差分 (判断"真的画在屏上了吗")
 
@@ -273,11 +302,12 @@ sqlite3 -header -column wpn/wpndatabase.db \
 
 | 方案 | 存活 | CPU | 峰值工作集 | 峰值私有 |
 |---|---|---|---|---|
-| tkinter 弹窗(现用) | 7.37s | 0.39s | 23.1 MB | 13.2 MB |
+| 原生 Win32 弹窗(现用) | 7.3s | 0.11s | 16.8 MB | 8.9 MB |
+| tkinter 弹窗(2026-11-30 前) | 7.37s | 0.39s | 23.1 MB | 13.2 MB |
 | PowerShell WinRT toast | 0.92s | 0.67s | 70.7 MB | 58.7 MB |
 | toasty 原生 toast | 0.26s | 0.22s | 10.3 MB | 2.1 MB |
 
-弹窗 CPU 全在启动 1 秒内的 Tk 字体/DPI 初始化, 之后 1-3s 占单核 0.8%, 3-7s 为 0%. 对比 pi 主进程 200-290 MB, 这点开销是噪声 —— 选后端该按"可见性"而不是按开销.
+原生版启动到窗口可见实测 182 ms(3 次中位数: 185/170/182), tkinter 版约 390 ms; 省掉的是 Tk 字体/DPI 初始化. 对比 pi 主进程 200-290 MB, 这点开销是噪声 —— 选后端该按"可见性 + 不抢焦点"而不是按开销.
 
 ## 九、坑
 
@@ -290,10 +320,12 @@ sqlite3 -header -column wpn/wpndatabase.db \
 7. **注册表 `LastNotificationAddedTime` 会骗人**: 实测 toast 已投递(事件 3052 有, 库里也有)但该时间戳不更新. 以 `wpndatabase.db` 和事件 3052 为准.
 8. **别跑 `toasty --install claude`**: 它只会往 `.claude/settings.json` 加一条 `Stop` hook, 和手写的重复, 结果是同一件事弹两次.
 9. **`-Sound 'Alarm1'` 不存在**(BurntToast 时代的原始故障): 合法集是 `Alarm` + `Alarm2..Alarm10`.
+10. **tkinter 弹窗会抢前台焦点**: Tk 在 map 时自己激活窗口, 给 wrapper 打 `WS_EX_NOACTIVATE` 或事后 `SetForegroundWindow` 都只能补救(后者还常被前台锁拒). 要么用原生窗口, 要么接受闪一下焦点. 详细对比见 6.1.
+11. **gui 脚本用 ctypes 时一定要写 argtypes/restype**: 不写的话 64 位下 `HWND`/`HBRUSH` 被当 `int` 截断, `WNDPROC` 返回 `LRESULT` 时 `lparam` 会报 `OverflowError: int too long to convert`.
 
 ## 十、换机器清单
 
-1. 装 Python 3 + Tk: `python -c "import tkinter"` 不报错即可, 无需第三方包
+1. 装 Python 3(只要标准库, 不需要 Tk): `python -c "import ctypes; print('ok')"`
 2. `cp extensions/notify.ts extensions/notify-popup.py ~/.pi/agent/extensions/`
 3. 拷 `.claude/settings.json` 里第四节那 4 条 hook(按需换成 popup 写法, 并改 `<user>`)
 4. 按第七节验一遍, pi 侧 `/reload`

@@ -8,7 +8,7 @@
 | `settings.example.json` | 可移植的 `settings.json` 样例（已去掉机器相关键） | `~/.pi/agent/settings.json` |
 | `extensions/claude-hud.ts` | 可选：多行 footer（`think high` / 绝对上下文 token / 工具统计 / 缓存） | `~/.pi/agent/extensions/claude-hud.ts` |
 | `extensions/notify.ts` | 可选：桌面通知（任务完成 / 子代理结束 / 工具失败 / 需要人确认）。自绘置顶弹窗，不依赖 Windows toast，全屏终端前台下也可见 | `~/.pi/agent/extensions/notify.ts` |
-| `extensions/notify-popup.py` | 可选：上面那个弹窗本体（Python + tkinter，置顶卡片 + 系统通知音 + 标题取终端窗口名） | `~/.pi/agent/extensions/notify-popup.py` |
+| `extensions/notify-popup.py` | 可选：上面那个弹窗本体（Python 标准库 + 原生 Win32 窗口，置顶卡片 + 系统通知音 + 标题取终端窗口名 + 不抢前台焦点） | `~/.pi/agent/extensions/notify-popup.py` |
 | `desktop-notify-setup.md` | 桌面通知完整记录：为什么放弃 Windows toast（全屏前台横幅被系统压制）、popup 实现与样式、Claude Code hooks、四类验证脚本、资源实测、坑 | 只读参考，不用拷 |
 | `claude-code-to-pi-migration.md` | 从 Claude Code 迁移哪些组件（skills / commands / agents / MCP / hooks）的对照清单 | 只读参考，不用拷 |
 | `subagent-setup.md` | subagent 落地记录：为何放弃自建、选型依据、安装配置、内置 agent、FleetView 与 steer、Z: 盘 EISDIR 坑与验证 | 只读参考，不用拷 |
@@ -37,7 +37,7 @@ cp extensions/claude-hud.ts ~/.pi/agent/extensions/claude-hud.ts
 
 ```bash
 # 先确认 python 可用（popup 后端用它画弹窗；只用 toast 后端可跳过）
-python -c "import tkinter; print('tk ok')"
+python -c "import ctypes; print('popup ok')"
 cp extensions/notify.ts ~/.pi/agent/extensions/notify.ts
 cp extensions/notify-popup.py ~/.pi/agent/extensions/notify-popup.py
 ```
