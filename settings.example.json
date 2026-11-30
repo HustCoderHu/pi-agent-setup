@@ -5,6 +5,7 @@
     "enabled": true
   },
   "enableSkillCommands": true,
+  "skills": ["E:/docs/github_repo/LLM/.claude/skills"],
   "showHardwareCursor": true,
   "autocompleteMaxVisible": 3,
   "terminal": {
@@ -16,17 +17,14 @@
     "anthropicExtraUsage": true
   },
   "defaultProvider": "local-cpa",
-  "defaultModel": "ref-opg/deepseek-v4.1-flash",
+  "defaultModel": "zz-dsv41f",
   "defaultThinkingLevel": "high",
   "transport": "auto",
   "tuiMode": "regular",
   "defaultProjectTrust": "always",
   "modelThinkingLevels": {
-    "local-cpa/ref-opg/deepseek-v4.1-flash": "high"
+    "local-cpa/zz-dsv41f": "high"
   },
-  "packages": [
-    "npm:pi-subagents",
-    "npm:billion-context"
-  ],
+  "packages": [],
   "hideThinkingBlock": false
 }

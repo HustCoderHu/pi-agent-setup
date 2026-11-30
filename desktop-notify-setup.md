@@ -150,7 +150,7 @@ C:/Users/<user>/bin/toasty.exe "<正文>" -t "<标题>"
 - **标题默认取终端窗口名**: `CreateToolhelp32Snapshot` 建 pid->ppid 表, 沿父进程链上行最多 10 层, 每层用 `EnumWindows` 找该 pid 名下第一个"可见且有标题"的顶层窗口, 取 `GetWindowTextW`. 多开 pi 时能区分是哪个窗口. 拿不到退 `GetForegroundWindow`, 再没有才用扩展传的 `Pi`
 - **定位跟着终端走**: 用同一个父链窗口 `MonitorFromWindow` 找显示器(找不到才用鼠标所在显示器), 取该显示器 `rcWork` 的右上角; 多显示器下不会弹到别的屏
 - 绘制: `WM_PAINT` 里 `FillRect`(描边 1px + 底色) + `SetBkMode(TRANSPARENT)` + `DrawTextW`, 标题 `DT_SINGLELINE | DT_END_ELLIPSIS`, 正文 `DT_WORDBREAK`; 高度先用 `DT_CALCRECT` 量出来再开窗
-- 尺寸: `SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2)`, 尺寸/字号都按目标显示器有效 DPI (`shcore.GetDpiForMonitor`) 缩放, 96 dpi 下宽 680
+- 尺寸: `SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2)`, 尺寸/字号都按目标显示器有效 DPI (`shcore.GetDpiForMonitor`) 缩放, 96 dpi 下宽 453 (原 680 的 2/3)
 - Win11 圆角: `DwmSetWindowAttribute(DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND)`, 老系统调用失败忽略
 - 声音: `winsound.PlaySound("SystemNotification", SND_ALIAS | SND_ASYNC | SND_NODEFAULT)`, 失败退 `MessageBeep()`
 - 8 秒自动消失(`SetTimer` + `WM_TIMER`), 点击任意位置立即关(`WM_LBUTTONDOWN`), 标题超 56 字符截断加 `...`
@@ -159,15 +159,15 @@ C:/Users/<user>/bin/toasty.exe "<正文>" -t "<标题>"
 
 | 常量 | 值 | 说明 |
 |---|---|---|
-| `TITLE_FONT_PT` | 19 | Segoe UI bold, `#8ab4f8` |
-| `BODY_FONT_PT` | 16 | Segoe UI, `#e6e6e6` |
-| `WIDTH` | 680 | 卡片宽 |
+| `TITLE_FONT_PT` | 19 | Segoe UI bold, `#0B3D0B` (深绿) |
+| `BODY_FONT_PT` | 16 | Segoe UI, `#10240F` (近黑) |
+| `WIDTH` | 453 | 卡片宽 (原 680 的 2/3) |
 | `MIN_HEIGHT` | 213 | 最小高; 内容多会更高 |
 | `MARGIN_X` / `MARGIN_Y` | 24 | 距右边 / 距顶 |
 | `TIMEOUT_MS` | 8000 | 停留时长 |
-| `BG` / `BORDER` | `#1f2430` / `#3b4b63` | 卡片底色 / 描边 (常量是 COLORREF `0x00BBGGRR`) |
+| `BG` / `BORDER` | `#32CD32` / `#1F7A1F` | 卡片底色 (亮绿) / 描边 (深绿); 常量是 COLORREF `0x00BBGGRR` |
 
-实测窗口矩形(左屏 1920x1080, 工作区右边界为 0): `680x213 @ (-704,24)`, 该屏右上角.
+实测窗口矩形(左屏 1920x1080, 工作区右边界为 0): `453x213 @ (-477,24)`, 该屏右上角.
 
 ### 6.1 为什么弃用 tkinter: 它抢焦点
 
@@ -258,7 +258,7 @@ p.wait(timeout=20)
 EOF
 ```
 
-期望 `visible size=680x213 at (该屏工作区右边界-704,24)`, `foreground unchanged=True`, 以及 `title='<终端窗口名>'`. 单屏 1920x1080 时位置是 `(1216,24)`.
+期望 `visible size=453x213 at (该屏工作区右边界-477,24)`, `foreground unchanged=True`, 以及 `title='<终端窗口名>'`. 单屏 1920x1080 时位置是 `(1443,24)`.
 
 > 历史坑: tkinter 版这里会打 `foreground unchanged=False (stolen=True)`.
 

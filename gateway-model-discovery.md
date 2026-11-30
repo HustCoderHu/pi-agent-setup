@@ -30,21 +30,26 @@ curl -s http://localhost:8317/v1/models -H "authorization: Bearer key" | head -c
 
 ## 1. 现象
 
-本机网关 `http://localhost:8317` 实际提供 22 个模型，三组：
+本机网关 `http://localhost:8317` 实际提供 31 个模型，四组（2026-11-30 实测）：
 
 ```
-amdev   (11)   amdev/d3  amdev/d3-flash  amdev/Clef  amdev/GLM-5.3-Flash
-               amdev/DeepSeek-V4.1-Flash  amdev/DeepSeek-V4-Flash
-               amdev/Qwen3.8-27B  amdev/Qwen3.8-Flash-Next  amdev/Gemma-4-31B-IT
-               amdev/MiMo-V2.6-Flash  amdev/MiniCPM-V-4.7-35B-A3B
-nvidia  (10)   nvidia/nvidia-nemotron-3-ultra-550b-a55b  nvidia/minimax-m3.1-flash  ...
-ref-opg  (1)   ref-opg/deepseek-v4.1-flash
+amdev      (11)  amdev/d3  amdev/d3-flash  amdev/Clef  amdev/GLM-5.3-Flash
+                 amdev/DeepSeek-V4.1-Flash  amdev/DeepSeek-V4-Flash
+                 amdev/Qwen3.8-27B  amdev/Qwen3.8-Flash-Next  amdev/Gemma-4-31B-IT
+                 amdev/MiMo-V2.6-Flash  amdev/MiniCPM-V-4.7-35B-A3B
+nvidia     (9)   nvidia/nvidia-nemotron-3-ultra-550b-a55b  nvidia/minimax-m3.1-flash  ...
+zhizitech  (5)   zhizitech/mimo-v2.6-flash  zhizitech/muse-spark-1.3-contributor
+                 zhizitech/longcat-2.0  zhizitech/longcat-2.5-free  zhizitech/meta666
+无前缀     (6)   503wb2api-dsv4.1f  my-wb2api-dsv41-f  olm-dsv41f  zz-dsv41f
+                 zz-hy4-flash-free  hy3
 ```
 
-但 `/model` 里只有 `ref-opg/deepseek-v4.1-flash` 一个。
+但 `/model` 里只有 `models.json` 里显式声明的那几个。
+
+> 注意：`ref-opg/deepseek-v4.1-flash` 这个旧默认模型**已从网关下线**（调用返回 `unknown provider for model`）。当前 `settings.json` 的 `defaultModel` 是 `zz-dsv41f`。
 
 ```bash
-# 网关自己知道 22 个
+# 网关自己知道 31 个
 curl -s http://localhost:8317/v1/models -H "authorization: Bearer key" | head -c 200
 ```
 
@@ -63,9 +68,9 @@ curl -s http://localhost:8317/v1/models -H "authorization: Bearer key" | head -c
 
 对照本机：
 
-- `ref-opg/deepseek-v4.1-flash` 能显示：它在 `models.json` 里被显式声明了。
+- `zz-dsv41f` 等能显示：它们在 `models.json` 里被显式声明（或经扩展发现 + `modelOverrides`）。
 - `nvidia`（pi 内置那个 provider，指向 `integrate.api.nvidia.com`）能显示：环境变量 `NVIDIA_API_KEY` 已设置。**注意它跟网关里的 `nvidia/*` 是两码事**，只是名字撞了。
-- 网关里的 `amdev/*`、`nvidia/*` 全部不显示：它们既没被声明，pi 也不会去问网关。
+- 网关里未被声明/未被扩展发现的模型不显示：pi 不会主动去问网关。
 
 > 排查时容易误判的一点：凭据来源不只有 `auth.json`。本机 `auth.json` 里只有 `opencode-go`，但 `nvidia` 照样能显示，因为走了环境变量。
 
@@ -112,7 +117,7 @@ Copy-Item extensions\gateway-discovery.ts "$env:USERPROFILE\.pi\agent\extensions
 cp models.example.json ~/.pi/agent/models.json
 ```
 
-里面是 provider `local-cpa` 的定义 + 14 条 `modelOverrides`（1 个 ref-opg + 7 个 amdev + 6 个 nvidia），其中 13 条标了 `reasoning: true` 和 `thinkingLevelMap`。只改 `baseUrl` / `apiKey` 就能用；没用到的模型可以整条删。
+里面是 provider `local-cpa` 的定义 + 16 条 `modelOverrides`（`zz-dsv41f` + 8 个 amdev + 2 个 zhizitech + 5 个 nvidia），其中 15 条标了 `reasoning: true` 和 `thinkingLevelMap`（`zhizitech/muse-spark-1.3-contributor` 探测无 thinking，未标）。只改 `baseUrl` / `apiKey` 就能用；没用到的模型可以整条删。
 
 ### 4.3 重启
 
@@ -120,7 +125,7 @@ cp models.example.json ~/.pi/agent/models.json
 pi --list-models
 ```
 
-期望 `local-cpa` 下有 18 个模型（1 个 ref-opg + 7 个 amdev + 10 个 nvidia）。改完扩展文件用会话内 `/reload`（会走 shutdown → startup，扩展随之重载）；改 `models.json` 不用重启，打开 `/model` 时会重读。
+期望 `local-cpa` 下有 28 个模型（网关现有 31 个减去扩展 `PI_CPA_EXCLUDE` 排除的 3 个非 chat 模型 `amdev/d3`、`amdev/d3-flash`、`amdev/Clef`）。改完扩展文件用会话内 `/reload`（会走 shutdown → startup，扩展随之重载）；改 `models.json` 不用重启，打开 `/model` 时会重读。
 
 ## 5. 坑 1：扩展的模型清单会整片替换 provider
 
@@ -154,13 +159,13 @@ local-cpa  amdev/GLM-5.3-Flash           200K   32.8K   no     ← 覆盖配置�
 }
 ```
 
-验证结果（`pi --list-models`）：
+验证结果（`pi --list-models`，节选）：
 
 ```
-local-cpa    amdev/DeepSeek-V4.1-Flash    1M       65.5K    yes    no
-local-cpa    amdev/GLM-5.3-Flash          1M       65.5K    yes    no
-local-cpa    nvidia/z-ai-glm-5.3-flash    200K     32.8K    no     no
-local-cpa    ref-opg/deepseek-v4.1-flash  1M       65.5K    yes    no
+local-cpa   amdev/DeepSeek-V4.1-Flash    1M       65.5K    yes    no
+local-cpa   amdev/GLM-5.3-Flash          1M       65.5K    yes    no
+local-cpa   nvidia/z-ai-glm-5.3-flash    200K     32.8K    no     no
+local-cpa   zz-dsv41f                    1M       65.5K    yes    no
 ```
 
 `modelOverrides` 里没写的模型沿用发现值（200K / 32.8K / `reasoning=false`）。
@@ -232,34 +237,43 @@ node scripts/probe-gateway-models.mjs GLM      # 只探 id 含 GLM 的
 |---|---|---|---|---|
 | `amdev/GLM-5.3-Flash` | 是 | 是 | 是 | |
 | `amdev/DeepSeek-V4.1-Flash` | 是 | 是 | 是 | 容量小，容易限流 |
-| `amdev/DeepSeek-V4-Flash` | 是 | 是 | 未触发 | 那次没调工具，不代表不支持 |
+| `amdev/DeepSeek-V4-Flash` | 是 | 是 | 是 | |
 | `amdev/Qwen3.8-27B` | 是 | 是 | 是 | pi 真实会话里已验证出 thinking 块 |
+| `amdev/Qwen3.8-Flash-Next` | 是 | 是 | 是 | 之前一度消失，现又可用 |
 | `amdev/Gemma-4-31B-IT` | 是 | 是 | 是 | 可能是多模态，未验证 |
 | `amdev/MiMo-V2.6-Flash` | 是 | 是 | 是 | |
 | `amdev/MiniCPM-V-4.7-35B-A3B` | 是 | 是 | 是 | 名字像视觉模型，未验证 |
-| `nvidia/minimax-m3.1-flash` | 是 | 是 | 未测 | |
-| `nvidia/nvidia-nemotron-3.5-lightning-30b-a3b` | 是 | 是 | 未测 | |
-| `nvidia/nvidia-nemotron-3.5-super-vl-120b-a12b` | 是 | 是 | 未测 | |
-| `nvidia/nvidia-nemotron-3-ultra-550b-a55b` | 是 | 是 | 未测 | |
-| `nvidia/stepfun-ai-step-5-preview` | 是 | 是 | 未测 | |
-| `nvidia/mistral-large-4-1t-a52b` | 是 | 是 | 未测 | |
-| `ref-opg/deepseek-v4.1-flash` | 是 | 是 * | 是 | 短问句 curl 探不到，pi 会话里有 65 个 thinking 块 |
-| `nvidia/z-ai-glm-5.3-flash` | 是 | 未知 | 未测 | 两次 200s 超时，未能判定 |
+| `zz-dsv41f` | 是 | 是 | 是 | 当前默认模型，1M 上下文 |
+| `olm-dsv41f` | 是 | 是 | 是 | 未写 override 的 no-slash 模型 |
+| `my-wb2api-dsv41f` | 是 | 是 | 是 | 未写 override |
+| `503wb2api-dsv4.1f` | 是 | 是 | 是 | 未写 override |
+| `zz-hy4-flash-free` | 是 | 是 | 是 | 未写 override |
+| `zhizitech/mimo-v2.6-flash` | 是 | 是 | 是 | |
+| `zhizitech/muse-spark-1.3-contributor` | 是 | 未知(0) | 是 | 短问句未出 thinking 块，暂不标 reasoning |
+| `nvidia/minimax-m3.1-flash` | 是 | 是 | 是 | |
+| `nvidia/nvidia-nemotron-3.5-lightning-30b-a3b` | 是 | 是 | 是 | |
+| `nvidia/nvidia-nemotron-3.5-super-vl-120b-a12b` | 是 | 是 | 是 | |
+| `nvidia/nvidia-nemotron-3-ultra-550b-a55b` | 是 | 是 | 是 | |
+| `nvidia/stepfun-ai-step-5-preview` | 是 | 是 | 是 | |
+| `nvidia/z-ai-glm-5.3-flash` | 否 | - | - | 两次 200s 超时，未判定 |
 | `nvidia/google-gemma-4-31b-it` | 否 | - | - | `410 Gone`，上游已下线 |
 | `nvidia/deepseek-ai-deepseek-v4-flash-0731` | 否 | - | - | `410 Gone`，上游已下线 |
 | `nvidia/nvidia-nemotron-3-super-120b-a12b` | 否 | - | - | `410 Gone`，上游已下线 |
+| `zhizitech/longcat-2.0`、`longcat-2.5-free`、`meta666` | 否 | - | - | `unknown provider for model` |
+| `hy3`、`hy4free` | 否 | - | - | 上游 400：不允许该用户类型 / 服务信息缺失 |
 | `amdev/d3`、`d3-flash`、`Clef` | **否** | - | - | `not a chat model; call /v1/systemone` |
-| `amdev/Qwen3.8-Flash-Next` | **否** | - | - | `/v1/models` 里曾有，调用 `model_not_found`，现已消失 |
 
-\* `ref-opg/deepseek-v4.1-flash` 的探测结果自相矛盾：四种格式（`adaptive+high`、`adaptive+max`、`enabled+2048`、`enabled+8000`、不传 thinking）在短问句下 thinking 字符数全是 0，但同一个模型在 pi 的真实 agent 会话里能落 65 个 thinking 块。结论：探测受提示词形态影响，**不要因为它一次没出块就把 `reasoning` 改成 `false`**；这个模型的配置保持原样未动。
+汇总（2026-11-30）：31 个里 21 个可 chat，其中 20 个能出 thinking 块。
 
-据此 `modelOverrides` 里的划分：
+据此 `modelOverrides` 里的划分（共 16 条）：
 
-- 会思考的 13 个：`reasoning: true` + `thinkingLevelMap { off: null, xhigh, max }` + `compat.forceAdaptiveThinking: true`
-- 三个 `410 Gone` 与 `nvidia/z-ai-glm-5.3-flash`：不标 `reasoning`，沿用发现值
-- 非 chat 的三个：扩展的排除列表里，直接不出现
+- 会思考的 15 条：`reasoning: true` + `thinkingLevelMap { off: null, xhigh, max }` + `compat.forceAdaptiveThinking: true`
+- `zhizitech/muse-spark-1.3-contributor`：探测未出 thinking，不标 `reasoning`
+- 多个可 chat 的 no-slash 模型（`olm-dsv41f` / `my-wb2api-dsv41f` / `503wb2api-dsv4.1f` / `zz-hy4-flash-free`）未写 override，沿用发现值（`reasoning=false`）；要用它们的 thinking 能力就自行补 override
+- 非 chat 的三个：扩展排除列表里，直接不出现
+- 死模型（`410 Gone` / `unknown provider` / `hy*`）：网关 `/v1/models` 仍列着，但选中会在请求时报错；想彻底避开加进 `PI_CPA_EXCLUDE`
 
-验证：`pi --list-models` 的 `thinking` 列应该是 14 个 `yes`（13 + `ref-opg`），4 个 `no`。
+验证：`pi --list-models | grep '^local-cpa'` 共 28 行，其中 `thinking` 列 15 个 `yes`。
 
 ## 8. 网关挂了会怎样
 
@@ -272,7 +286,7 @@ nvidia       google/gemma-3-12b-it ...
 （local-cpa 一行都没有）
 ```
 
-现在扩展会先写缓存再回退，同样的命令仍然列出 18 个 `local-cpa` 模型（元数据取缓存里的 id + `models.json` 的 override）。缓存文件：
+现在扩展会先写缓存再回退，同样的命令仍然列出 28 个 `local-cpa` 模型（元数据取缓存里的 id + `models.json` 的 override）。缓存文件：
 
 ```json
 {
@@ -286,10 +300,10 @@ nvidia       google/gemma-3-12b-it ...
 ## 9. 验证清单
 
 ```bash
-# 1) 发现是否生效：应列出 18 个
+# 1) 发现是否生效：应列出 28 个
 pi --list-models | grep -c '^local-cpa'
 
-# 2) thinking 列应为 14 个 yes（13 个网关模型 + ref-opg）
+# 2) thinking 列应为 15 个 yes（16 条 override 中 15 条标 reasoning）
 pi --list-models | grep '^local-cpa' | grep -c 'yes'
 
 # 3) 模糊搜索单个
@@ -305,7 +319,7 @@ pi -p "What is 17*23? Think then answer." --model amdev/Qwen3.8-27B
 
 # 6) 缓存回退
 PI_CPA_BASE_URL=http://localhost:9 pi --list-models | grep -c '^local-cpa'
-# 期望仍是 18
+# 期望仍是 28
 
 # 7) 原始网关清单，核对数量
 curl -s http://localhost:8317/v1/models -H "authorization: Bearer key" \
@@ -319,9 +333,10 @@ node scripts/probe-gateway-models.mjs
 
 ## 10. 已知不确定项
 
-1. `contextWindow` / `maxTokens` 里只有 `ref-opg` 是原有值，`amdev/*` 是按模型量级推测的；网关内那 10 个 `nvidia/*` 一律 200K / 32.8K。要准确就补 `modelOverrides`——网关的 `/v1/models` 不返回任何元数据。
+1. `zz-dsv41f` 的 `contextWindow` / `maxTokens` 按用户要求定为 1M / 65.5K；`amdev/*` 是按模型量级推测的；网关内 `nvidia/*` 一律 200K / 32.8K。要准确就补 `modelOverrides`——网关的 `/v1/models` 不返回任何元数据。
 2. 图像输入未验证，全部按 `input: ["text"]` 处理（被丢图时有占位文本，不会报错）。`Gemma-4-31B-IT`、`MiniCPM-V`、`nvidia/nvidia-nemotron-3.5-super-vl-120b-a12b` 名字看着支持视觉，但没实测。
-3. 非 adaptive 路径（`thinking: { type: "enabled", budget_tokens }`）只在 `ref-opg` 上试过（能收，但不出 thinking 块），**没有**在其他模型上验证；因此 `compat.forceAdaptiveThinking: true` 是照抄既有配置 + 双路径中验证过的那一条。
+3. 非 adaptive 路径（`thinking: { type: "enabled", budget_tokens }`）**没测**；`compat.forceAdaptiveThinking: true` 是照抄既有配置 + adaptive 路径验证过的那一条。
 4. 这套依赖扩展文件。禁用扩展后，`models.json` 里只有 `modelOverrides`、没有 `models` 数组，`local-cpa` 会变成空 provider；如果想让它在无扩展时也至少有一个可用模型，可以往 `models.json` 里再放一条 `models` 条目（注意第 5 节的替换行为）。
-5. `nvidia/z-ai-glm-5.3-flash` 两次 200s 超时，thinking 能力未知；三个 `410 Gone` 的模型上游已下线，但网关 `/v1/models` 仍然列着，选中会在请求时报错。想彻底避开可以把它们加进扩展的 `PI_CPA_EXCLUDE`。
+5. `nvidia/z-ai-glm-5.3-flash` 两次 200s 超时，thinking 能力未知；三个 `410 Gone` 模型上游已下线、`zhizitech/longcat-*` / `meta666` 返回 `unknown provider`、`hy3` / `hy4free` 上游 400，但网关 `/v1/models` 仍然列着，选中会在请求时报错。想彻底避开可以把它们加进扩展的 `PI_CPA_EXCLUDE`。
 6. thinking 能力是「至少出现过一次 thinking 块」的定性结论，没有做档位和思考长度的定量校验（同一模型同一档位的字符数波动很大）。
+7. `zhizitech/muse-spark-1.3-contributor` 短问句探测 thinking 为 0，但同表其它模型也出现过短问句为 0、真实会话有块的情况（见 `ref-opg` 历史），所以未标 `reasoning` 只是保守处理，不代表一定不支持。

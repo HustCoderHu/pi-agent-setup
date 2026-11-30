@@ -33,7 +33,7 @@
 - 内置默认是 `medium`。
 - 是否有 thinking 能力看 `pi --list-models` 的 `thinking` 列（`yes`/`no`）；`no` 的模型设了也不会有思考块。
 - 实际可选档位还受模型自身限制，超出会被 **clamp**（先往上找，找不到再往下找），不会报错。自定义模型可在 `models.json` 用 `thinkingLevelMap` 决定开放哪些档（`null` 表示不开放），详见 pi 文档 `docs/models.md#map-thinking-levels`。
-- 实际可选档位由每个模型的 `thinkingLevelMap` 决定。本机现状：除 `ref-opg/deepseek-v4.1-flash` 只开放 `low` / `high` / `max`（请求 `medium` → `high`，请求 `off` 或 `minimal` → `low`，请求 `xhigh` → `max`）外，其余 13 个会思考的网关模型都开放 `minimal` / `low` / `medium` / `high` / `xhigh` / `max`，统一隐藏 `off`。默认映射表和为何 `off` 必须写 `null`，见 [`gateway-model-discovery.md`](gateway-model-discovery.md) 第 6 节。
+- 实际可选档位由每个模型的 `thinkingLevelMap` 决定。本机现状：15 个标了 `reasoning` 的网关模型统一写 `thinkingLevelMap { off: null, xhigh, max }`，即开放 `minimal` / `low` / `medium` / `high` / `xhigh` / `max`，隐藏 `off`。默认映射表和为何 `off` 必须写 `null`，见 [`gateway-model-discovery.md`](gateway-model-discovery.md) 第 6 节。
 
 ---
 
@@ -45,24 +45,26 @@
 {
   "$schema": "https://pi.dev/schemas/settings.schema.json",
   "defaultProvider": "local-cpa",
-  "defaultModel": "ref-opg/deepseek-v4.1-flash",
+  "defaultModel": "zz-dsv41f",
   "defaultThinkingLevel": "high",
-  "enabledModels": ["local-cpa/ref-opg/deepseek-v4.1-flash"],
+  "enabledModels": ["local-cpa/zz-dsv41f"],
   "modelThinkingLevels": {
-    "local-cpa/ref-opg/deepseek-v4.1-flash": "high"
+    "local-cpa/zz-dsv41f": "high"
   }
 }
 ```
+
+> 当前 `settings.example.json` 实际未设 `enabledModels`（留空 = 全部可用模型都可轮换），只用 `defaultProvider` / `defaultModel` / `defaultThinkingLevel` / `modelThinkingLevels` 四项。
 
 想同时保留备选渠道时再加（前提是该 provider 凭据有效，否则会在第 1 位加载后请求失败）：
 
 ```json
 "enabledModels": [
-  "local-cpa/ref-opg/deepseek-v4.1-flash",
+  "local-cpa/zz-dsv41f",
   "opencode-go/deepseek-v4.1-flash"
 ],
 "modelThinkingLevels": {
-  "local-cpa/ref-opg/deepseek-v4.1-flash": "high",
+  "local-cpa/zz-dsv41f": "high",
   "opencode-go/deepseek-v4.1-flash": "high"
 }
 ```
@@ -79,8 +81,8 @@
 
 ```
 provider            = local-cpa
-modelId             = ref-opg/deepseek-v4.1-flash     ← 注意这里带斜杠
-键                  = local-cpa/ref-opg/deepseek-v4.1-flash
+modelId             = amdev/DeepSeek-V4.1-Flash        ← 很多 modelId 自带斜杠
+键                  = local-cpa/amdev/DeepSeek-V4.1-Flash
 ```
 
 不确定就用 `pi --list-models` 两列原样拼；写错键**不会报错**，只是不生效。
@@ -134,7 +136,7 @@ pi --list-models 2>&1 | grep -i warning
 ```json
 {
   "defaultProvider": "local-cpa",
-  "defaultModel": "ref-opg/deepseek-v4.1-flash",
+  "defaultModel": "zz-dsv41f",
   "defaultThinkingLevel": "high"
 }
 ```
@@ -174,9 +176,9 @@ pi --list-models 2>&1 | grep -i warning
 
 ```bash
 # 1) 模型是否支持 thinking：看 thinking 列
-pi --list-models | grep -i 'ref-opg/deepseek-v4.1-flash'
-# provider          model                          context  max-out  thinking  images
-# local-cpa  ref-opg/deepseek-v4.1-flash    1M       65.5K    yes       no
+pi --list-models zz-dsv41f
+# provider   model      context  max-out  thinking  images
+# local-cpa  zz-dsv41f  1M       65.5K    yes       no
 
 # 2) 会话内（pi 的 bash 工具环境里就有这个上报值）
 !echo $PI_REASONING_LEVEL      # → high
@@ -201,8 +203,8 @@ pi --list-models | grep -i 'ref-opg/deepseek-v4.1-flash'
 |---|---|
 | `defaultProvider` | `local-cpa` —— 自定义 provider，定义在 `models.json` |
 | 它指向 | `http://localhost:8317`，`api: "anthropic-messages"`，本地代理（`name: "cpa"`） |
-| 该 provider 下模型 | `ref-opg/deepseek-v4.1-flash` |
-| 其他可用 provider | `opencode-go`（凭据在 `auth.json`）、`nvidia`（`NVIDIA_API_KEY` 环境变量） |
+| `defaultModel` | `zz-dsv41f`（1M 上下文, thinking yes） |
+| 其他可用 provider | `openrouter`（`OPENROUTER_API_KEY` 环境变量）、`anthropic`（pi 内置目录，凭据按需 `/login`） |
 
 `models.json` 里这一层的关系：
 
@@ -213,7 +215,7 @@ pi --list-models | grep -i 'ref-opg/deepseek-v4.1-flash'
       "name": "local-cpa",         // ← 显示名，可省略（省略则等于 providerId）
       "baseUrl": "http://localhost:8317",
       "api": "anthropic-messages",
-      "models": [{ "id": "ref-opg/deepseek-v4.1-flash" }]
+      "models": [{ "id": "zz-dsv41f" }]
     }
   }
 }
@@ -230,8 +232,8 @@ pi --list-models | grep -i 'ref-opg/deepseek-v4.1-flash'
 
 ```json
 {
-  "defaultProvider": "opencode-go",
-  "defaultModel": "deepseek-v4.1-flash",
+  "defaultProvider": "local-cpa",
+  "defaultModel": "amdev/DeepSeek-V4.1-Flash",
   "defaultThinkingLevel": "high"
 }
 ```
@@ -255,25 +257,28 @@ pi --list-models | grep -i 'ref-opg/deepseek-v4.1-flash'
 
 ---
 
-## 11. 本机现状（2026-11-28 核对）
+## 11. 本机现状（2026-11-30 核对）
 
 | 项 | 值 |
 |---|---|
-| agent 目录 | `C:\Users\<user>\.pi\agent` —— **是 junction**，实际指向仓库内 `D:\docs\github_repo\LLM\.pi\agent`（`stat -c %i` 两边同 inode） |
-| 生效配置 | 上面那份最小可用配置；`defaultThinkingLevel` 与 `modelThinkingLevels` 全为 `high` |
-| 生效模型 | `local-cpa/ref-opg/deepseek-v4.1-flash` |
-| 实测回显 | `LEVEL=high M=ref-opg/deepseek-v4.1-flash P=local-cpa` |
+| agent 目录 | `C:\Users\Admin\.pi\agent` —— **真实目录**（旧机器上是 junction，新机器不要照抄） |
+| 生效配置 | `defaultThinkingLevel: high`；`modelThinkingLevels` 仅 `local-cpa/zz-dsv41f: high`；未设 `enabledModels`（全部模型可轮换） |
+| 生效模型 | `local-cpa/zz-dsv41f`（1M 上下文） |
+| skills | 走 settings 的 `skills: ["E:/docs/github_repo/LLM/.claude/skills"]`，30 个 |
+| 全局指令 | `~/.pi/agent/CLAUDE.md` 符号链接到 `~/.claude/CLAUDE.md` |
+| 实测回显 | `LEVEL=high P=local-cpa M=zz-dsv41f` |
 
-移植时注意两点：
+移植时注意三点：
 
 1. **junction 不要照抄**。新机器上 `~/.pi/agent` 应是真实目录（`mkdir -p ~/.pi/agent`），否则会指向不存在的路径。
-2. **`opencode-go` 的 key 已过期**（`api_key_expired`：`401 ... This API key has expired`），因此只为 `local-cpa` 配置。`local-cpa` 依赖本机 `localhost:8317` 代理；代理不在时请求阶段才报错、不会自动回退。要换渠道先 `/login` 拿有效凭据，再把该模型排进 `enabledModels` 第一位。
+2. **`ref-opg/deepseek-v4.1-flash` 已从网关下线**（`unknown provider for model`），旧配置里的这个默认模型照抄会踩「坑 2」静默退回 `medium`；现用 `zz-dsv41f`。
+3. `local-cpa` 依赖本机 `localhost:8317` 代理；代理不在时请求阶段才报错、不会自动回退。要换渠道先 `/login` 拿有效凭据，再把该模型排进 `enabledModels` 第一位。
 
 一条命令自查配置是否真的生效（不依赖界面）：
 
 ```bash
 pi --print --tools bash 'run: echo LEVEL=$PI_REASONING_LEVEL P=$PI_PROVIDER M=$PI_MODEL'
-# 期望：LEVEL=high P=local-cpa M=ref-opg/deepseek-v4.1-flash
+# 期望：LEVEL=high P=local-cpa M=zz-dsv41f
 ```
 
 ---

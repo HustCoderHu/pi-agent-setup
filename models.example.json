@@ -7,20 +7,14 @@
       "api": "anthropic-messages",
       "apiKey": "key",
       "modelOverrides": {
-        "ref-opg/deepseek-v4.1-flash": {
+        "zz-dsv41f": {
           "reasoning": true,
           "thinkingLevelMap": {
             "off": null,
-            "minimal": null,
-            "low": "low",
-            "medium": null,
-            "high": "high",
-            "xhigh": null,
+            "xhigh": "xhigh",
             "max": "max"
           },
-          "input": [
-            "text"
-          ],
+          "input": ["text"],
           "contextWindow": 1000000,
           "maxTokens": 65535,
           "compat": {
@@ -34,9 +28,7 @@
             "xhigh": "xhigh",
             "max": "max"
           },
-          "input": [
-            "text"
-          ],
+          "input": ["text"],
           "contextWindow": 1000000,
           "maxTokens": 65535,
           "compat": {
@@ -50,9 +42,7 @@
             "xhigh": "xhigh",
             "max": "max"
           },
-          "input": [
-            "text"
-          ],
+          "input": ["text"],
           "contextWindow": 1000000,
           "maxTokens": 65535,
           "compat": {
@@ -66,9 +56,7 @@
             "xhigh": "xhigh",
             "max": "max"
           },
-          "input": [
-            "text"
-          ],
+          "input": ["text"],
           "contextWindow": 1000000,
           "maxTokens": 65535,
           "compat": {
@@ -82,9 +70,21 @@
             "xhigh": "xhigh",
             "max": "max"
           },
-          "input": [
-            "text"
-          ],
+          "input": ["text"],
+          "contextWindow": 262144,
+          "maxTokens": 32768,
+          "compat": {
+            "forceAdaptiveThinking": true
+          }
+        },
+        "amdev/Qwen3.8-Flash-Next": {
+          "reasoning": true,
+          "thinkingLevelMap": {
+            "off": null,
+            "xhigh": "xhigh",
+            "max": "max"
+          },
+          "input": ["text"],
           "contextWindow": 262144,
           "maxTokens": 32768,
           "compat": {
@@ -98,9 +98,7 @@
             "xhigh": "xhigh",
             "max": "max"
           },
-          "input": [
-            "text"
-          ],
+          "input": ["text"],
           "contextWindow": 131072,
           "maxTokens": 32768,
           "compat": {
@@ -114,9 +112,7 @@
             "xhigh": "xhigh",
             "max": "max"
           },
-          "input": [
-            "text"
-          ],
+          "input": ["text"],
           "contextWindow": 262144,
           "maxTokens": 32768,
           "compat": {
@@ -130,14 +126,32 @@
             "xhigh": "xhigh",
             "max": "max"
           },
-          "input": [
-            "text"
-          ],
+          "input": ["text"],
           "contextWindow": 131072,
           "maxTokens": 32768,
           "compat": {
             "forceAdaptiveThinking": true
           }
+        },
+        "zhizitech/mimo-v2.6-flash": {
+          "reasoning": true,
+          "thinkingLevelMap": {
+            "off": null,
+            "xhigh": "xhigh",
+            "max": "max"
+          },
+          "input": ["text"],
+          "contextWindow": 262144,
+          "maxTokens": 32768,
+          "compat": {
+            "forceAdaptiveThinking": true
+          }
+        },
+        "zhizitech/muse-spark-1.3-contributor": {
+          "reasoning": false,
+          "input": ["text"],
+          "contextWindow": 262144,
+          "maxTokens": 32768
         },
         "nvidia/minimax-m3.1-flash": {
           "reasoning": true,
@@ -146,6 +160,9 @@
             "xhigh": "xhigh",
             "max": "max"
           },
+          "input": ["text"],
+          "contextWindow": 200000,
+          "maxTokens": 32768,
           "compat": {
             "forceAdaptiveThinking": true
           }
@@ -157,6 +174,9 @@
             "xhigh": "xhigh",
             "max": "max"
           },
+          "input": ["text"],
+          "contextWindow": 200000,
+          "maxTokens": 32768,
           "compat": {
             "forceAdaptiveThinking": true
           }
@@ -168,6 +188,9 @@
             "xhigh": "xhigh",
             "max": "max"
           },
+          "input": ["text"],
+          "contextWindow": 200000,
+          "maxTokens": 32768,
           "compat": {
             "forceAdaptiveThinking": true
           }
@@ -179,6 +202,9 @@
             "xhigh": "xhigh",
             "max": "max"
           },
+          "input": ["text"],
+          "contextWindow": 200000,
+          "maxTokens": 32768,
           "compat": {
             "forceAdaptiveThinking": true
           }
@@ -190,17 +216,9 @@
             "xhigh": "xhigh",
             "max": "max"
           },
-          "compat": {
-            "forceAdaptiveThinking": true
-          }
-        },
-        "nvidia/mistral-large-4-1t-a52b": {
-          "reasoning": true,
-          "thinkingLevelMap": {
-            "off": null,
-            "xhigh": "xhigh",
-            "max": "max"
-          },
+          "input": ["text"],
+          "contextWindow": 200000,
+          "maxTokens": 32768,
           "compat": {
             "forceAdaptiveThinking": true
           }

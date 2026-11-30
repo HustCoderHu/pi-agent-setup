@@ -29,12 +29,13 @@
 
 **frontmatter 兼容性**：pi 只认 Agent Skills 规范字段 `name` / `description` / `license` / `compatibility` / `metadata` / `allowed-tools`（实验性）/ `disable-model-invocation`。Claude 专有的 `hidden: true` 无效；`grill-me` 这类正文里写"调用 Skill tool 'grilling'"的要改成 `/skill:grilling`。
 
-**本机现状**：`.claude/skills` 16 个，`.agents/skills` 已迁 9 个（`agent-browser`、`ast-grep`、`domain-modeling`、`grill-me`、`grill-with-docs`、`grilling`、`handoff`、`request-refactor-plan`、`to-prd`），**缺 7 个**：
+**本机现状（2026-11-30）**：`.claude/skills` 32 个目录（30 个含 `SKILL.md`，`bin/` 无、`v2ex-fetch.md` 为单文件）。已用 `settings.json` 的 `skills` 参数直接指向该目录，pi 加载到 30 个、0 诊断，**不再依赖 `.agents/skills` 或拷贝**：
 
+```json
+{ "skills": ["E:/docs/github_repo/LLM/.claude/skills"] }
 ```
-devops-engineer  gh  kubernetes-specialist  macro-economic-analysis
-python-pro  refactoring-specialist  senior-debugger
-```
+
+`v2ex-fetch.md` 是单文件 skill，目录扫描（只认 `SKILL.md`）扫不到，要另加文件路径。
 
 **插件缓存里还有一批没用过的 skill 源**（只挑 skill 目录，别整插件搬）：
 
@@ -101,7 +102,7 @@ Windows 上还要设 `PI_SUBAGENTS_TEMP_ROOT` 指向常规盘，否则子 agent 
 
 | Claude Code | Pi |
 |---|---|
-| `CLAUDE.md`（用户级/项目级） | pi 原生也识别 `CLAUDE.md`、`CLAUDE.MD`、`AGENTS.md`、`AGENTS.MD`；`AGENTS.override.md` 只覆盖同目录 |
+| `CLAUDE.md`（用户级/项目级） | pi 原生也识别 `CLAUDE.md`、`CLAUDE.MD`、`AGENTS.md`、`AGENTS.MD`；`AGENTS.override.md` 只覆盖同目录。**但不读 `~/.claude/CLAUDE.md`**，需在 `<agent-dir>/CLAUDE.md` 建符号链接指向它（本机已建），或拷一份 |
 | `@import` 之类引用 | 直接写文件内容，或用 `claude-rules.ts` 扩展扫 `.claude/rules/` 并在系统提示里列出来 |
 | 全局追加规则 | `<agent-dir>/APPEND_SYSTEM.md`（追加到系统提示）、`SYSTEM.md`（整段替换） |
 | 项目专属 | `.pi/APPEND_SYSTEM.md`（需 project trust，优先级高于 agent dir） |
@@ -153,9 +154,10 @@ pi 的 `skills` / `prompts` / `extensions` 支持绝对路径与 `~`，可以直
 
 ## 9. 建议执行顺序
 
-1. 补齐 7 个 skill：`cp -r .claude/skills/{devops-engineer,gh,kubernetes-specialist,macro-economic-analysis,python-pro,refactoring-specialist,senior-debugger} ~/.pi/agent/skills/`
-2. 抄 `context7` 进 `~/.pi/agent/mcp.json`，`/reload` 后 `/mcp` 验证连通
-3. `pi install npm:pi-subagents` + 迁 `my-ge.md`（先做工具名映射）
-4. 从 superpowers 挑 3 个模板到 `~/.pi/agent/prompts/`
-5. 挑 superpowers 的 TDD / systematic-debugging / brainstorming 三个 skill
-6. 想删旧 hook 就从 `.claude/settings.json` 去掉 `rtk hook claude`（不影响 pi，只是避免两边重复）；toast 那 4 条在两侧都已换成置顶弹窗，见 [`desktop-notify-setup.md`](desktop-notify-setup.md)
+1. 全局指令：`mklink <agent-dir>\CLAUDE.md %USERPROFILE%\.claude\CLAUDE.md`（或拷一份）
+2. skills：settings 加 `"skills": ["<repo>/.claude/skills"]`，重启后 `loadSkills` 应为 30、0 诊断
+3. `notify.ts` + `notify-popup.py` 进 `extensions/`
+4. `pi install npm:pi-subagents` + 迁 `my-ge.md`（先做工具名映射）
+5. 从 superpowers 挑 3 个模板到 `~/.pi/agent/prompts/`
+6. 挑 superpowers 的 TDD / systematic-debugging / brainstorming 三个 skill
+7. 想删旧 hook 就从 `.claude/settings.json` 去掉 `rtk hook claude`（不影响 pi，只是避免两边重复）；toast 那 4 条在两侧都已换成置顶弹窗，见 [`desktop-notify-setup.md`](desktop-notify-setup.md)
