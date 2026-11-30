@@ -37,17 +37,21 @@ TITLE_MAX_CHARS = 56
 # 以下尺寸均为 96 dpi 下的逻辑像素, 实际按显示器 DPI 缩放
 TITLE_FONT_PT = 19
 BODY_FONT_PT = 16
-WIDTH = 680
+# 卡片宽度 = 原 680 的 2/3
+WIDTH = 453
 MIN_HEIGHT = 213
 MARGIN_X = 24
 MARGIN_Y = 24
+# 卡片顶边的纵向位置占工作区高度的比例 (0.25 = 1/4 高度处)
+POSITION_Y_RATIO = 0.25
 PADDING = 20
 TIMEOUT_MS = 8000
 
-BG = 0x30241F       # COLORREF, 0x00BBGGRR = #1f2430
-FG_TITLE = 0xF8B48A  # #8ab4f8
-FG_BODY = 0xE6E6E6   # #e6e6e6
-BORDER = 0x634B3B    # #3b4b63
+# COLORREF 0x00BBGGRR = 亮绿底 + 深色字, 保证对比度
+BG = 0x32CD32       # #32CD32 亮绿
+FG_TITLE = 0x0B3D0B  # #0B3D0B 深绿标题
+FG_BODY = 0x0F2410   # #10240F 近黑正文
+BORDER = 0x1F7A1F    # #1F7A1F 深绿描边
 
 user32 = ctypes.windll.user32
 gdi32 = ctypes.windll.gdi32
@@ -497,7 +501,11 @@ class Popup:
         self.layout.measure(self.title, self.body)
         area = monitor_work_area(self.monitor)
         x = area.right - self.layout.width - self.layout.margin_x
-        y = area.top + self.layout.margin_y
+        # 纵向位置: 卡片顶边放在工作区高度的 3/4 处, 超出底部则回贴底部
+        work_h = area.bottom - area.top
+        y = area.top + round(work_h * POSITION_Y_RATIO)
+        if y + self.layout.height > area.bottom:
+            y = area.bottom - self.layout.height
         user32.MoveWindow(self.hwnd, x, y, self.layout.width, self.layout.height, False)
         self._round_corners()
         # 关键: 不激活地显示, 前台焦点留在用户原窗口(终端 / settings 等)

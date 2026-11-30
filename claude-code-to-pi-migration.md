@@ -32,8 +32,10 @@
 **本机现状（2026-11-30）**：`.claude/skills` 32 个目录（30 个含 `SKILL.md`，`bin/` 无、`v2ex-fetch.md` 为单文件）。已用 `settings.json` 的 `skills` 参数直接指向该目录，pi 加载到 30 个、0 诊断，**不再依赖 `.agents/skills` 或拷贝**：
 
 ```json
-{ "skills": ["E:/docs/github_repo/LLM/.claude/skills"] }
+{ "skills": ["E:/docs/github_repo/LLM/.claude/skills", "!skills/paseo*"] }
 ```
+
+`!skills/paseo*` 排除 `~/.agents/skills/paseo*` 那一份重复副本（Paseo 同时写 `~/.claude` 和 `~/.agents`，pi 扫两处会触发同名 collision 告警），只保留 `.claude` 一份。
 
 `v2ex-fetch.md` 是单文件 skill，目录扫描（只认 `SKILL.md`）扫不到，要另加文件路径。
 

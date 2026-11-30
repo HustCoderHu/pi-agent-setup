@@ -63,7 +63,7 @@ toast --status 2>/dev/null; true
 
 ## 四、Claude Code 侧 hooks
 
-`.claude/settings.json` 现状(2026-11-29 已从 toasty 换成 popup, 与 pi 侧同一个脚本):
+`.claude/settings.json` 现状(2026-11-30 已从 toasty 换成 popup, 与 pi 侧同一个脚本; 四类事件齐全, 含 `PostToolUseFailure`):
 
 ```json
 {
@@ -148,7 +148,7 @@ C:/Users/<user>/bin/toasty.exe "<正文>" -t "<标题>"
 - `CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST, ..., WS_POPUP, ...)`: 建窗就带 NOACTIVATE; 再用 `ShowWindow(SW_SHOWNOACTIVATE)` 显示, 全程不激活, 前台焦点留在用户原窗口
 - Tk 不能用(见 6.1): 它在 map 时会自己激活窗口, 事后 `SetForegroundWindow` 只能补救, 而且后台进程常被前台锁拒绝
 - **标题默认取终端窗口名**: `CreateToolhelp32Snapshot` 建 pid->ppid 表, 沿父进程链上行最多 10 层, 每层用 `EnumWindows` 找该 pid 名下第一个"可见且有标题"的顶层窗口, 取 `GetWindowTextW`. 多开 pi 时能区分是哪个窗口. 拿不到退 `GetForegroundWindow`, 再没有才用扩展传的 `Pi`
-- **定位跟着终端走**: 用同一个父链窗口 `MonitorFromWindow` 找显示器(找不到才用鼠标所在显示器), 取该显示器 `rcWork` 的右上角; 多显示器下不会弹到别的屏
+- **定位跟着终端走**: 用同一个父链窗口 `MonitorFromWindow` 找显示器(找不到才用鼠标所在显示器), 取该显示器 `rcWork`: 水平靠右 (`right - 宽 - MARGIN_X`), 纵向卡片顶边落在工作区高度的 1/4 处 (`POSITION_Y_RATIO = 0.25`, 超出底部回贴底边); 多显示器下不会弹到别的屏
 - 绘制: `WM_PAINT` 里 `FillRect`(描边 1px + 底色) + `SetBkMode(TRANSPARENT)` + `DrawTextW`, 标题 `DT_SINGLELINE | DT_END_ELLIPSIS`, 正文 `DT_WORDBREAK`; 高度先用 `DT_CALCRECT` 量出来再开窗
 - 尺寸: `SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2)`, 尺寸/字号都按目标显示器有效 DPI (`shcore.GetDpiForMonitor`) 缩放, 96 dpi 下宽 453 (原 680 的 2/3)
 - Win11 圆角: `DwmSetWindowAttribute(DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND)`, 老系统调用失败忽略
@@ -163,11 +163,12 @@ C:/Users/<user>/bin/toasty.exe "<正文>" -t "<标题>"
 | `BODY_FONT_PT` | 16 | Segoe UI, `#10240F` (近黑) |
 | `WIDTH` | 453 | 卡片宽 (原 680 的 2/3) |
 | `MIN_HEIGHT` | 213 | 最小高; 内容多会更高 |
-| `MARGIN_X` / `MARGIN_Y` | 24 | 距右边 / 距顶 |
+| `MARGIN_X` / `MARGIN_Y` | 24 | 距右边 / 距顶 (纵向改用 `POSITION_Y_RATIO`) |
+| `POSITION_Y_RATIO` | 0.25 | 卡片顶边占工作区高度的比例 (1/4 处) |
 | `TIMEOUT_MS` | 8000 | 停留时长 |
 | `BG` / `BORDER` | `#32CD32` / `#1F7A1F` | 卡片底色 (亮绿) / 描边 (深绿); 常量是 COLORREF `0x00BBGGRR` |
 
-实测窗口矩形(左屏 1920x1080, 工作区右边界为 0): `453x213 @ (-477,24)`, 该屏右上角.
+实测窗口矩形(单屏 1920x1080, 工作区 top=0 bottom=1080): `453x213 @ (1443,270)`, 水平靠右、纵向在 1/4 高度处.
 
 ### 6.1 为什么弃用 tkinter: 它抢焦点
 
@@ -258,7 +259,7 @@ p.wait(timeout=20)
 EOF
 ```
 
-期望 `visible size=453x213 at (该屏工作区右边界-477,24)`, `foreground unchanged=True`, 以及 `title='<终端窗口名>'`. 单屏 1920x1080 时位置是 `(1443,24)`.
+期望 `visible size=453x213 at (该屏工作区右边界-477, 工作区高度×0.25)`, `foreground unchanged=True`, 以及 `title='<终端窗口名>'`. 单屏 1920x1080 时位置是 `(1443,270)`.
 
 > 历史坑: tkinter 版这里会打 `foreground unchanged=False (stolen=True)`.
 

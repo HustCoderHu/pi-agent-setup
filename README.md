@@ -49,19 +49,20 @@ cp ~/.claude/CLAUDE.md ~/.pi/agent/CLAUDE.md
 skills 用 `settings.json` 的参数指定扫描目录（**不要用目录 symlink**），把 `.claude/skills` 直接指过去：
 
 ```json
-{ "skills": ["E:/docs/github_repo/LLM/.claude/skills"] }
+{ "skills": ["E:/docs/github_repo/LLM/.claude/skills", "!skills/paseo*"] }
 ```
 
 要点：
 
 - 目录扫描只认 `<子目录>/SKILL.md`；单文件 md（如 `v2ex-fetch.md`）不会被扫到，要单独加路径。
 - 无需额外拷贝，`.claude/skills` 一改 pi 跟着变（`/reload` 重载）。
+- `!skills/paseo*` 是排除规则：Paseo 会把同名 skill 同时写进 `~/.claude/skills` 和 `~/.agents/skills`，pi 同时扫到两处会报同名 collision 告警。该模式以相对路径 `skills/...` 命中 `~/.agents` 那份，不误伤显式 `.claude` 根，从而只保留 `.claude` 一份、paseo 仍可用。上游问题见 getpaseo/paseo#8437。
 - 用 SDK 自查：`loadSkills({ agentDir, cwd, skillPaths: [...] }).skills.length` 应为 30，`diagnostics` 为 0。
 
 可选：要桌面通知，再补一份（细节见 [`desktop-notify-setup.md`](desktop-notify-setup.md)）：
 
 ```bash
-# 先确认 python 可用（popup 后端用它画弹窗；只用 toast 后端可跳过）
+# 先确认 python 可用（popup 后端用它画弹窗）
 python -c "import ctypes; print('popup ok')"
 cp extensions/notify.ts ~/.pi/agent/extensions/notify.ts
 cp extensions/notify-popup.py ~/.pi/agent/extensions/notify-popup.py
