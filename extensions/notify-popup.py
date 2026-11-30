@@ -11,7 +11,7 @@
 用法: python notify-popup.py <title> <body>
 标题默认识别为"当前终端窗口名"(见 resolve_window_title), 识别不到才用传入的 title.
 
-点击卡片或 8 秒后自动消失.
+点击卡片 / 右上角 X, 或 8 秒后自动消失.
 """
 
 import ctypes
@@ -47,11 +47,20 @@ POSITION_Y_RATIO = 0.25
 PADDING = 20
 TIMEOUT_MS = 8000
 
+# 右上角关闭按钮 (逻辑像素, 随 DPI 缩放)
+CLOSE_SIZE = 32
+CLOSE_MARGIN = 8
+CLOSE_PEN = 3
+CLOSE_GLYPH_RATIO = 0.26  # X 笔画到按钮边缘的内缩比例
+
 # COLORREF 0x00BBGGRR = 亮绿底 + 深色字, 保证对比度
 BG = 0x32CD32       # #32CD32 亮绿
 FG_TITLE = 0x0B3D0B  # #0B3D0B 深绿标题
 FG_BODY = 0x0F2410   # #10240F 近黑正文
 BORDER = 0x1F7A1F    # #1F7A1F 深绿描边
+CLOSE_FG = 0x0B3D0B       # X 常态颜色 (深绿)
+CLOSE_HOVER_FG = 0x00FFFFFF  # 悬停时 X 颜色 (白)
+CLOSE_HOVER_BG = 0x1F7A1F    # 悬停时按钮底色 (深绿)
 
 user32 = ctypes.windll.user32
 gdi32 = ctypes.windll.gdi32
@@ -67,6 +76,7 @@ WS_EX_TOOLWINDOW = 0x00000080
 WS_EX_TOPMOST = 0x00000008
 SW_SHOWNOACTIVATE = 4
 MONITOR_DEFAULTTONEAREST = 2
+IDC_ARROW = 32512
 DWMWA_WINDOW_CORNER_PREFERENCE = 33
 DWMWCP_ROUND = 2
 
@@ -75,8 +85,15 @@ WM_PAINT = 0x000F
 WM_DESTROY = 0x0002
 WM_CLOSE = 0x0010
 WM_LBUTTONDOWN = 0x0201
+WM_MOUSEMOVE = 0x0200
+WM_MOUSELEAVE = 0x02A3
+WM_SETCURSOR = 0x0020
 WM_TIMER = 0x0113
 WM_ERASEBKGND = 0x0014
+
+# TrackMouseEvent
+TME_LEAVE = 0x00000002
+PS_SOLID = 0
 
 # 绘制
 DT_LEFT = 0x0000
@@ -119,6 +136,15 @@ class PAINTSTRUCT(ctypes.Structure):
         ("fRestore", wt.BOOL),
         ("fIncUpdate", wt.BOOL),
         ("rgbReserved", ctypes.c_byte * 32),
+    ]
+
+
+class TRACKMOUSEEVENT(ctypes.Structure):
+    _fields_ = [
+        ("cbSize", wt.DWORD),
+        ("dwFlags", wt.DWORD),
+        ("hwndTrack", wt.HWND),
+        ("dwHoverTime", wt.DWORD),
     ]
 
 
@@ -172,6 +198,16 @@ gdi32.SelectObject.restype = wt.HGDIOBJ
 gdi32.DeleteObject.argtypes = [wt.HGDIOBJ]
 gdi32.SetBkMode.argtypes = [wt.HDC, ctypes.c_int]
 gdi32.SetTextColor.argtypes = [wt.HDC, wt.DWORD]
+gdi32.CreatePen.argtypes = [ctypes.c_int, ctypes.c_int, wt.DWORD]
+gdi32.CreatePen.restype = wt.HPEN
+user32.LoadCursorW.argtypes = [wt.HINSTANCE, wt.LPCWSTR]
+user32.LoadCursorW.restype = wt.HANDLE
+user32.SetCursor.argtypes = [wt.HANDLE]
+user32.SetCursor.restype = wt.HANDLE
+user32.InvalidateRect.argtypes = [wt.HWND, ctypes.POINTER(wt.RECT), wt.BOOL]
+user32.TrackMouseEvent.argtypes = [ctypes.POINTER(TRACKMOUSEEVENT)]
+gdi32.MoveToEx.argtypes = [wt.HDC, ctypes.c_int, ctypes.c_int, ctypes.c_void_p]
+gdi32.LineTo.argtypes = [wt.HDC, ctypes.c_int, ctypes.c_int]
 
 
 class PROCESSENTRY32W(ctypes.Structure):
@@ -357,10 +393,22 @@ class Layout:
         self.margin_y = round(MARGIN_Y * scale)
         self.min_height = round(MIN_HEIGHT * scale)
         self.text_width = self.width - 2 * self.padding - 2
+        # 右上角关闭按钮几何 (相对卡片窗口)
+        self.close_size = round(CLOSE_SIZE * scale)
+        self.close_margin = round(CLOSE_MARGIN * scale)
+        self.close_x = self.width - self.close_margin - self.close_size
+        self.close_y = self.close_margin
+        self.close_pad = round(self.close_size * CLOSE_GLYPH_RATIO)
+        # 标题右侧要给 X 留位, 避免长标题盖到按钮
+        self.title_width = self.width - self.padding - self.close_margin - self.close_size - self.gap - 1
         self.title_font = self._font(TITLE_FONT_PT, FW_BOLD)
         self.body_font = self._font(BODY_FONT_PT, FW_NORMAL)
         self.bg_brush = gdi32.CreateSolidBrush(BG)
         self.border_brush = gdi32.CreateSolidBrush(BORDER)
+        self.hover_brush = gdi32.CreateSolidBrush(CLOSE_HOVER_BG)
+        pen_w = max(1, round(CLOSE_PEN * scale))
+        self.close_pen = gdi32.CreatePen(PS_SOLID, pen_w, CLOSE_FG)
+        self.close_pen_hover = gdi32.CreatePen(PS_SOLID, pen_w, CLOSE_HOVER_FG)
         self.height = self.min_height
         self.title_h = round(34 * scale)
 
@@ -372,14 +420,17 @@ class Layout:
         )
 
     def release(self) -> None:
-        for handle in (self.title_font, self.body_font, self.bg_brush, self.border_brush):
+        for handle in (
+            self.title_font, self.body_font, self.bg_brush, self.border_brush,
+            self.hover_brush, self.close_pen, self.close_pen_hover,
+        ):
             gdi32.DeleteObject(handle)
 
     def measure(self, title: str, body: str) -> int:
         """算出标题 + 正文换行后的卡片高度"""
         hdc = gdi32.CreateCompatibleDC(None)
         try:
-            rect = wt.RECT(0, 0, self.text_width, 0)
+            rect = wt.RECT(0, 0, self.title_width, 0)
             gdi32.SelectObject(hdc, self.title_font)
             title_h = user32.DrawTextW(
                 hdc, title, -1, ctypes.byref(rect),
@@ -412,6 +463,10 @@ class Popup:
         self.layout: Layout | None = None
         self._wndproc_ref = WNDPROC(self._wndproc)  # 保持引用, 否则回调被回收
         self.hwnd = 0
+        self.hover_close = False
+        self._tracking_leave = False
+        # 显式给窗口一个箭头光标: 类光标为 NULL 时, 悬停会沿用系统残留的忙碌光标(转圈)
+        self.cursor = user32.LoadCursorW(None, ctypes.c_wchar_p(IDC_ARROW))
 
     def _round_corners(self) -> None:
         """Win11 圆角; 老系统调用失败就算了"""
@@ -428,6 +483,7 @@ class Popup:
         wc = WNDCLASSW()
         wc.lpfnWndProc = self._wndproc_ref
         wc.hInstance = hinst
+        wc.hCursor = self.cursor
         wc.lpszClassName = self.CLASS_NAME
         if not user32.RegisterClassW(ctypes.byref(wc)):
             # 类已注册(重复运行同一进程不会发生)时继续
@@ -441,12 +497,44 @@ class Popup:
         )
         return bool(self.hwnd)
 
+    def _hit_close(self, x: int, y: int) -> bool:
+        if self.layout is None:
+            return False
+        return (
+            self.layout.close_x <= x < self.layout.close_x + self.layout.close_size
+            and self.layout.close_y <= y < self.layout.close_y + self.layout.close_size
+        )
+
     def _wndproc(self, hwnd, msg, wparam, lparam):
         if msg == WM_PAINT:
             self._paint(hwnd)
             return 0
         if msg == WM_ERASEBKGND:
             return 1
+        if msg == WM_SETCURSOR:
+            user32.SetCursor(self.cursor)
+            return 1
+        if msg == WM_MOUSEMOVE:
+            x = ctypes.c_short(lparam & 0xFFFF).value
+            y = ctypes.c_short((lparam >> 16) & 0xFFFF).value
+            hover = self._hit_close(x, y)
+            if hover != self.hover_close:
+                self.hover_close = hover
+                user32.InvalidateRect(hwnd, None, False)
+            if not self._tracking_leave:
+                tme = TRACKMOUSEEVENT()
+                tme.cbSize = ctypes.sizeof(tme)
+                tme.dwFlags = TME_LEAVE
+                tme.hwndTrack = hwnd
+                user32.TrackMouseEvent(ctypes.byref(tme))
+                self._tracking_leave = True
+            return 0
+        if msg == WM_MOUSELEAVE:
+            self._tracking_leave = False
+            if self.hover_close:
+                self.hover_close = False
+                user32.InvalidateRect(hwnd, None, False)
+            return 0
         if msg in (WM_LBUTTONDOWN, WM_TIMER, WM_CLOSE):
             user32.DestroyWindow(hwnd)
             return 0
@@ -473,7 +561,7 @@ class Popup:
             rect = wt.RECT(
                 self.layout.padding,
                 self.layout.pad_top,
-                self.layout.padding + self.layout.text_width,
+                self.layout.padding + self.layout.title_width,
                 rc.bottom,
             )
             user32.DrawTextW(
@@ -493,8 +581,31 @@ class Popup:
                 hdc, self.body, -1, ctypes.byref(rect),
                 DT_WORDBREAK | DT_NOPREFIX | DT_TOP,
             )
+            self._paint_close(hdc)
         finally:
             user32.EndPaint(hwnd, ctypes.byref(ps))
+
+    def _paint_close(self, hdc) -> None:
+        """右上角 X 按钮; 悬停时填充底色并把笔画改白"""
+        if self.layout is None:
+            return
+        lay = self.layout
+        rect = wt.RECT(lay.close_x, lay.close_y, lay.close_x + lay.close_size, lay.close_y + lay.close_size)
+        if self.hover_close:
+            user32.FillRect(hdc, ctypes.byref(rect), lay.hover_brush)
+        pen = lay.close_pen_hover if self.hover_close else lay.close_pen
+        old_pen = gdi32.SelectObject(hdc, pen)
+        try:
+            left = lay.close_x + lay.close_pad
+            top = lay.close_y + lay.close_pad
+            right = lay.close_x + lay.close_size - lay.close_pad
+            bottom = lay.close_y + lay.close_size - lay.close_pad
+            gdi32.MoveToEx(hdc, left, top, None)
+            gdi32.LineTo(hdc, right, bottom)
+            gdi32.MoveToEx(hdc, right, top, None)
+            gdi32.LineTo(hdc, left, bottom)
+        finally:
+            gdi32.SelectObject(hdc, old_pen)
 
     def show(self) -> None:
         self.layout = Layout(monitor_dpi(self.monitor))

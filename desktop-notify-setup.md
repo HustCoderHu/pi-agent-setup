@@ -153,7 +153,9 @@ C:/Users/<user>/bin/toasty.exe "<正文>" -t "<标题>"
 - 尺寸: `SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2)`, 尺寸/字号都按目标显示器有效 DPI (`shcore.GetDpiForMonitor`) 缩放, 96 dpi 下宽 453 (原 680 的 2/3)
 - Win11 圆角: `DwmSetWindowAttribute(DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND)`, 老系统调用失败忽略
 - 声音: `winsound.PlaySound("SystemNotification", SND_ALIAS | SND_ASYNC | SND_NODEFAULT)`, 失败退 `MessageBeep()`
-- 8 秒自动消失(`SetTimer` + `WM_TIMER`), 点击任意位置立即关(`WM_LBUTTONDOWN`), 标题超 56 字符截断加 `...`
+- 右上角 X 关闭按钮: `CreatePen` + `MoveToEx`/`LineTo` 画两条斜线, 悬停时在 `WM_MOUSEMOVE` 里填深绿底、笔画改白, `TrackMouseEvent(TME_LEAVE)` 的 `WM_MOUSELEAVE` 复位; 点击 X 或卡片任意处立即关(`WM_LBUTTONDOWN`)
+- 指针样式: 窗口类 `hCursor = LoadCursorW(IDC_ARROW)` 并在 `WM_SETCURSOR` 里 `SetCursor`, 否则类光标为 NULL 时悬停会显示系统残留的忙碌光标(转圈)
+- 8 秒自动消失(`SetTimer` + `WM_TIMER`), 标题超 56 字符截断加 `...`
 
 样式常量 (96 dpi 逻辑像素, 实际按 DPI 缩放; 要微调直接改这几个):
 
@@ -166,6 +168,9 @@ C:/Users/<user>/bin/toasty.exe "<正文>" -t "<标题>"
 | `MARGIN_X` / `MARGIN_Y` | 24 | 距右边 / 距顶 (纵向改用 `POSITION_Y_RATIO`) |
 | `POSITION_Y_RATIO` | 0.25 | 卡片顶边占工作区高度的比例 (1/4 处) |
 | `TIMEOUT_MS` | 8000 | 停留时长 |
+| `CLOSE_SIZE` / `CLOSE_MARGIN` | 32 / 8 | 右上角 X 按钮尺寸 / 距卡片右/上边距 |
+| `CLOSE_PEN` / `CLOSE_GLYPH_RATIO` | 3 / 0.26 | X 笔画粗细 / 笔画到按钮边缘内缩比例 |
+| `CLOSE_FG` / `CLOSE_HOVER_FG` / `CLOSE_HOVER_BG` | `#0B3D0B` / `#FFFFFF` / `#1F7A1F` | X 常态色 / 悬停笔画色 / 悬停底色 |
 | `BG` / `BORDER` | `#32CD32` / `#1F7A1F` | 卡片底色 (亮绿) / 描边 (深绿); 常量是 COLORREF `0x00BBGGRR` |
 
 实测窗口矩形(单屏 1920x1080, 工作区 top=0 bottom=1080): `453x213 @ (1443,270)`, 水平靠右、纵向在 1/4 高度处.
@@ -323,6 +328,7 @@ sqlite3 -header -column wpn/wpndatabase.db \
 9. **`-Sound 'Alarm1'` 不存在**(BurntToast 时代的原始故障): 合法集是 `Alarm` + `Alarm2..Alarm10`.
 10. **tkinter 弹窗会抢前台焦点**: Tk 在 map 时自己激活窗口, 给 wrapper 打 `WS_EX_NOACTIVATE` 或事后 `SetForegroundWindow` 都只能补救(后者还常被前台锁拒). 要么用原生窗口, 要么接受闪一下焦点. 详细对比见 6.1.
 11. **gui 脚本用 ctypes 时一定要写 argtypes/restype**: 不写的话 64 位下 `HWND`/`HBRUSH` 被当 `int` 截断, `WNDPROC` 返回 `LRESULT` 时 `lparam` 会报 `OverflowError: int too long to convert`.
+12. **窗口类不设光标会显示转圈**: `WNDCLASSW.hCursor` 留 NULL 且不处理 `WM_SETCURSOR` 时, 鼠标移到弹窗上会沿用系统残留的忙碌光标(箭头带转圈). 显式 `LoadCursorW(IDC_ARROW)` + `WM_SETCURSOR` 里 `SetCursor` 即可. 顺带也有了 X 按钮作为明确的关闭入口.
 
 ## 十、换机器清单
 
