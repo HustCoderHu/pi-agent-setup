@@ -11,11 +11,11 @@
  *   PI_CPA_BASE_URL   网关地址, 默认 http://localhost:8317
  *   PI_CPA_API_KEY    网关 key, 默认 key
  *   PI_CPA_EXCLUDE    逗号分隔的排除列表 (非 chat 模型), 留空用内置默认
- *   PI_CPA_CONTEXT    发现模型的默认上下文窗口, 默认 200000
+ *   PI_CPA_CONTEXT    发现模型的默认上下文窗口, 默认 1000000
  *   PI_CPA_MAX_TOKENS 发现模型的默认输出上限, 默认 32768
  *   PI_CODING_AGENT_DIR  agent 目录, 决定缓存文件位置
  *
- * 注意: 发现出来的元数据只有保守默认值 (reasoning=false, 200K/32.8K).
+ * 注意: 发现出来的元数据只有默认值 (reasoning=false, 1M/32.8K).
  * 要准确的 contextWindow / reasoning / thinkingLevelMap, 写在 models.json 的
  * modelOverrides 里, 不要在扩展里猜.
  */
@@ -27,7 +27,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 const BASE_URL = (process.env.PI_CPA_BASE_URL || "http://localhost:8317").replace(/\/+$/, "");
 const API_KEY = process.env.PI_CPA_API_KEY || "key";
-const CONTEXT_WINDOW = Number(process.env.PI_CPA_CONTEXT || 200_000);
+const CONTEXT_WINDOW = Number(process.env.PI_CPA_CONTEXT || 1_000_000);
 const MAX_TOKENS = Number(process.env.PI_CPA_MAX_TOKENS || 32_768);
 const PROVIDER_ID = "local-cpa";
 

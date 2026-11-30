@@ -105,7 +105,7 @@ Copy-Item extensions\gateway-discovery.ts "$env:USERPROFILE\.pi\agent\extensions
 | `PI_CPA_BASE_URL` | `http://localhost:8317` | 网关地址（末尾斜杠自动去掉） |
 | `PI_CPA_API_KEY` | `key` | 网关 key，同时用于 `/v1/models` 和推理请求 |
 | `PI_CPA_EXCLUDE` | `amdev/d3,amdev/d3-flash,amdev/Clef` | 逗号分隔的排除列表（非 chat 模型） |
-| `PI_CPA_CONTEXT` | `200000` | 发现模型的默认上下文窗口 |
+| `PI_CPA_CONTEXT` | `1000000` | 发现模型的默认上下文窗口 |
 | `PI_CPA_MAX_TOKENS` | `32768` | 发现模型的默认输出上限 |
 | `PI_CODING_AGENT_DIR` | `~/.pi/agent` | 决定缓存文件位置 |
 
@@ -132,8 +132,8 @@ pi --list-models
 第一版把 7 个 amdev 模型写成 `models.json` 的 `models` 数组，再加扩展，结果：
 
 ```
-local-cpa  ref-opg/deepseek-v4.1-flash   200K   32.8K   no     ← 原来的 1M / thinking:yes 没了
-local-cpa  amdev/GLM-5.3-Flash           200K   32.8K   no     ← 覆盖配置也没了
+local-cpa  ref-opg/deepseek-v4.1-flash   1M     32.8K   no     ← 原来的 thinking:yes 没了
+local-cpa  amdev/GLM-5.3-Flash           1M     32.8K   no     ← 覆盖配置也没了
 ```
 
 即：扩展 `refreshModels` 返回的清单替换了这个 provider 的模型，`models.json` 里同 provider 的 `models` 数组整体失效（不是按 id 合并）。
@@ -168,7 +168,7 @@ local-cpa   nvidia/z-ai-glm-5.3-flash    200K     32.8K    no     no
 local-cpa   zz-dsv41f                    1M       65.5K    yes    no
 ```
 
-`modelOverrides` 里没写的模型沿用发现值（200K / 32.8K / `reasoning=false`）。
+`modelOverrides` 里没写的模型沿用发现值（1M / 32.8K / `reasoning=false`）。
 
 ## 6. 坑 2：`thinkingLevelMap` 与 `off`
 
