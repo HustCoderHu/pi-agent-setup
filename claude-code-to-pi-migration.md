@@ -29,13 +29,15 @@
 
 **frontmatter 兼容性**：pi 只认 Agent Skills 规范字段 `name` / `description` / `license` / `compatibility` / `metadata` / `allowed-tools`（实验性）/ `disable-model-invocation`。Claude 专有的 `hidden: true` 无效；`grill-me` 这类正文里写"调用 Skill tool 'grilling'"的要改成 `/skill:grilling`。
 
-**本机现状（2026-11-30）**：`.claude/skills` 32 个目录（30 个含 `SKILL.md`，`bin/` 无、`v2ex-fetch.md` 为单文件）。已用 `settings.json` 的 `skills` 参数直接指向该目录，pi 加载到 30 个、0 诊断，**不再依赖 `.agents/skills` 或拷贝**：
+**本机现状（2026-11-30）**：`.claude/skills` 32 个目录（30 个含 `SKILL.md`，`bin/` 无、`v2ex-fetch.md` 为单文件）。已用 `settings.json` 的 `skills` 参数直接指向该目录，pi 加载到 12 个（已排除 paseo* 及 12 个显式停用的 skill）、0 诊断，**不再依赖 `.agents/skills` 或拷贝**：
 
 ```json
-{ "skills": ["E:/docs/github_repo/LLM/.claude/skills", "!skills/paseo*"] }
+{ "skills": ["E:/docs/github_repo/LLM/.claude/skills", "!paseo*", "!find-skills", "!database-migrations", "!api-design", "!python-pro", "!git-workflow", "!golang-testing", "!docker-patterns", "!django-patterns", "!python-patterns", "!golang-patterns", "!python-testing", "!backend-patterns"] }
 ```
 
-`!skills/paseo*` 排除 `~/.agents/skills/paseo*` 那一份重复副本（Paseo 同时写 `~/.claude` 和 `~/.agents`，pi 扫两处会触发同名 collision 告警），只保留 `.claude` 一份。
+`!paseo*` 按 skill 目录名匹配，彻底排除全部 paseo skill（同时命中显式 `.claude/skills/paseo*` 与 `~/.agents/skills/paseo*`）。注意：若写成 `!skills/paseo*`（带 `skills/` 前缀），只会命中 `~/.agents` 那份重复副本、不影响显式 `.claude` 根，paseo 仍会被加载。
+
+本机还额外用一组显式 `!name`（`!find-skills`、`!database-migrations`、`!api-design`、`!python-pro`、`!git-workflow`、`!golang-testing`、`!docker-patterns`、`!django-patterns`、`!python-patterns`、`!golang-patterns`、`!python-testing`、`!backend-patterns`）把 12 个 skill 从 pi 停用（磁盘保留，Claude Code 仍可用）。
 
 `v2ex-fetch.md` 是单文件 skill，目录扫描（只认 `SKILL.md`）扫不到，要另加文件路径。
 

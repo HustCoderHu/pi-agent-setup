@@ -264,7 +264,7 @@ pi --list-models zz-dsv41f
 | agent 目录 | `C:\Users\Admin\.pi\agent` —— **真实目录**（旧机器上是 junction，新机器不要照抄） |
 | 生效配置 | `defaultThinkingLevel: high`；`modelThinkingLevels` 仅 `local-cpa/zz-dsv41f: high`；未设 `enabledModels`（全部模型可轮换） |
 | 生效模型 | `local-cpa/zz-dsv41f`（1M 上下文） |
-| skills | 走 settings 的 `skills: ["E:/docs/github_repo/LLM/.claude/skills", "!skills/paseo*"]`，30 个（`!skills/paseo*` 排除 `~/.agents` 重复副本） |
+| skills | 走 settings 的 `skills: ["E:/docs/github_repo/LLM/.claude/skills", "!paseo*", "!find-skills", "!database-migrations", "!api-design", "!python-pro", "!git-workflow", "!golang-testing", "!docker-patterns", "!django-patterns", "!python-patterns", "!golang-patterns", "!python-testing", "!backend-patterns"]`，12 个（排除 6 个 paseo* 及 12 个显式停用） |
 | 全局指令 | `~/.pi/agent/CLAUDE.md` 符号链接到 `~/.claude/CLAUDE.md` |
 | 实测回显 | `LEVEL=high P=local-cpa M=zz-dsv41f` |
 

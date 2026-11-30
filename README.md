@@ -49,15 +49,16 @@ cp ~/.claude/CLAUDE.md ~/.pi/agent/CLAUDE.md
 skills 用 `settings.json` 的参数指定扫描目录（**不要用目录 symlink**），把 `.claude/skills` 直接指过去：
 
 ```json
-{ "skills": ["E:/docs/github_repo/LLM/.claude/skills", "!skills/paseo*"] }
+{ "skills": ["E:/docs/github_repo/LLM/.claude/skills", "!paseo*", "!find-skills", "!database-migrations", "!api-design", "!python-pro", "!git-workflow", "!golang-testing", "!docker-patterns", "!django-patterns", "!python-patterns", "!golang-patterns", "!python-testing", "!backend-patterns"] }
 ```
 
 要点：
 
 - 目录扫描只认 `<子目录>/SKILL.md`；单文件 md（如 `v2ex-fetch.md`）不会被扫到，要单独加路径。
 - 无需额外拷贝，`.claude/skills` 一改 pi 跟着变（`/reload` 重载）。
-- `!skills/paseo*` 是排除规则：Paseo 会把同名 skill 同时写进 `~/.claude/skills` 和 `~/.agents/skills`，pi 同时扫到两处会报同名 collision 告警。该模式以相对路径 `skills/...` 命中 `~/.agents` 那份，不误伤显式 `.claude` 根，从而只保留 `.claude` 一份、paseo 仍可用。上游问题见 getpaseo/paseo#8437。
-- 用 SDK 自查：`loadSkills({ agentDir, cwd, skillPaths: [...] }).skills.length` 应为 30，`diagnostics` 为 0。
+- `!paseo*` 是排除规则：按 skill 目录名匹配，同时命中显式 `.claude/skills/paseo*` 与自动发现的 `~/.agents/skills/paseo*`，彻底禁用全部 paseo skill。若只想消除同名 collision、保留 paseo 可用，才用带 `skills/` 前缀的相对模式 `!skills/paseo*`（它只命中 `~/.agents` 那份，不误伤显式 `.claude` 根）。上游问题见 getpaseo/paseo#8437。
+- 本机另外用一组显式 `!name` 停用了 12 个 skill：`!find-skills`、`!database-migrations`、`!api-design`、`!python-pro`、`!git-workflow`、`!golang-testing`、`!docker-patterns`、`!django-patterns`、`!python-patterns`、`!golang-patterns`、`!python-testing`、`!backend-patterns`。它们只是不在 pi 加载，磁盘文件保留，Claude Code 仍可用。
+- 用 SDK 自查：`loadSkills({ agentDir, cwd, skillPaths: [...] }).skills.length` 应为 12（禁用 paseo* 及上述 12 个后），`diagnostics` 为 0。
 
 可选：要桌面通知，再补一份（细节见 [`desktop-notify-setup.md`](desktop-notify-setup.md)）：
 
