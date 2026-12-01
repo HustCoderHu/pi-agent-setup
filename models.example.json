@@ -10,7 +10,7 @@
         "zz-dsv41f": {
           "reasoning": true,
           "thinkingLevelMap": {
-            "off": null,
+            "off": "none",
             "xhigh": "xhigh",
             "max": "max"
           },
@@ -24,7 +24,7 @@
         "amdev/DeepSeek-V4.1-Flash": {
           "reasoning": true,
           "thinkingLevelMap": {
-            "off": null,
+            "off": "none",
             "xhigh": "xhigh",
             "max": "max"
           },
@@ -38,7 +38,7 @@
         "amdev/DeepSeek-V4-Flash": {
           "reasoning": true,
           "thinkingLevelMap": {
-            "off": null,
+            "off": "none",
             "xhigh": "xhigh",
             "max": "max"
           },
@@ -52,7 +52,7 @@
         "amdev/GLM-5.3-Flash": {
           "reasoning": true,
           "thinkingLevelMap": {
-            "off": null,
+            "off": "none",
             "xhigh": "xhigh",
             "max": "max"
           },
@@ -66,7 +66,7 @@
         "amdev/Qwen3.8-27B": {
           "reasoning": true,
           "thinkingLevelMap": {
-            "off": null,
+            "off": "none",
             "xhigh": "xhigh",
             "max": "max"
           },
@@ -80,7 +80,7 @@
         "amdev/Qwen3.8-Flash-Next": {
           "reasoning": true,
           "thinkingLevelMap": {
-            "off": null,
+            "off": "none",
             "xhigh": "xhigh",
             "max": "max"
           },
@@ -94,7 +94,7 @@
         "amdev/Gemma-4-31B-IT": {
           "reasoning": true,
           "thinkingLevelMap": {
-            "off": null,
+            "off": "none",
             "xhigh": "xhigh",
             "max": "max"
           },
@@ -108,7 +108,7 @@
         "amdev/MiMo-V2.6-Flash": {
           "reasoning": true,
           "thinkingLevelMap": {
-            "off": null,
+            "off": "none",
             "xhigh": "xhigh",
             "max": "max"
           },
@@ -122,7 +122,7 @@
         "amdev/MiniCPM-V-4.7-35B-A3B": {
           "reasoning": true,
           "thinkingLevelMap": {
-            "off": null,
+            "off": "none",
             "xhigh": "xhigh",
             "max": "max"
           },
@@ -136,7 +136,7 @@
         "zhizitech/mimo-v2.6-flash": {
           "reasoning": true,
           "thinkingLevelMap": {
-            "off": null,
+            "off": "none",
             "xhigh": "xhigh",
             "max": "max"
           },
@@ -156,7 +156,7 @@
         "nvidia/minimax-m3.1-flash": {
           "reasoning": true,
           "thinkingLevelMap": {
-            "off": null,
+            "off": "none",
             "xhigh": "xhigh",
             "max": "max"
           },
@@ -170,7 +170,7 @@
         "nvidia/nvidia-nemotron-3.5-lightning-30b-a3b": {
           "reasoning": true,
           "thinkingLevelMap": {
-            "off": null,
+            "off": "none",
             "xhigh": "xhigh",
             "max": "max"
           },
@@ -184,7 +184,7 @@
         "nvidia/nvidia-nemotron-3.5-super-vl-120b-a12b": {
           "reasoning": true,
           "thinkingLevelMap": {
-            "off": null,
+            "off": "none",
             "xhigh": "xhigh",
             "max": "max"
           },
@@ -198,7 +198,7 @@
         "nvidia/nvidia-nemotron-3-ultra-550b-a55b": {
           "reasoning": true,
           "thinkingLevelMap": {
-            "off": null,
+            "off": "none",
             "xhigh": "xhigh",
             "max": "max"
           },
@@ -212,7 +212,7 @@
         "nvidia/stepfun-ai-step-5-preview": {
           "reasoning": true,
           "thinkingLevelMap": {
-            "off": null,
+            "off": "none",
             "xhigh": "xhigh",
             "max": "max"
           },

@@ -13,11 +13,14 @@
  *   PI_CPA_EXCLUDE    逗号分隔的排除列表 (非 chat 模型), 留空用内置默认
  *   PI_CPA_CONTEXT    发现模型的默认上下文窗口, 默认 1000000
  *   PI_CPA_MAX_TOKENS 发现模型的默认输出上限, 默认 32768
+ *   PI_CPA_REASONING  是否把发现的所有模型都当作 reasoning 模型, 默认 1; 置 0 关闭
  *   PI_CODING_AGENT_DIR  agent 目录, 决定缓存文件位置
  *
- * 注意: 发现出来的元数据只有默认值 (reasoning=false, 1M/32.8K).
- * 要准确的 contextWindow / reasoning / thinkingLevelMap, 写在 models.json 的
- * modelOverrides 里, 不要在扩展里猜.
+ * 注意: 网关 /v1/models 不返回能力信息, 发现出来的元数据只能靠默认值.
+ * 默认把所有发现模型标记为 reasoning 并给出 thinkingLevelMap (与 models.json 里
+ * DeepSeek 系列 override 一致), 包含 off 在内的 7 个等级都可切换.
+ * 若个别模型确实不支持 thinking, 仍可用 models.json 的 modelOverrides 覆盖回
+ * reasoning=false, 或设置 PI_CPA_REASONING=0 全部关闭.
  */
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -29,6 +32,11 @@ const BASE_URL = (process.env.PI_CPA_BASE_URL || "http://localhost:8317").replac
 const API_KEY = process.env.PI_CPA_API_KEY || "key";
 const CONTEXT_WINDOW = Number(process.env.PI_CPA_CONTEXT || 1_000_000);
 const MAX_TOKENS = Number(process.env.PI_CPA_MAX_TOKENS || 32_768);
+// 网关不返回能力信息; 默认全部视为 reasoning, 需要的话用 PI_CPA_REASONING=0 关闭
+const REASONING = process.env.PI_CPA_REASONING !== "0";
+// 与 models.json 里 DeepSeek 系列 override 保持一致: off 显式关闭, 显式声明 xhigh/max
+const THINKING_LEVEL_MAP = { off: "none", xhigh: "xhigh", max: "max" } as const;
+const REASONING_COMPAT = { forceAdaptiveThinking: true } as const;
 const PROVIDER_ID = "local-cpa";
 
 // 网关侧不是 chat 模型的条目 (直接调用会返回 "not a chat model; call /v1/systemone")
@@ -101,7 +109,10 @@ export default async function (pi: ExtensionAPI) {
 			return ids.map((id) => ({
 				id,
 				name: id,
-				reasoning: false,
+				reasoning: REASONING,
+				...(REASONING
+					? { thinkingLevelMap: THINKING_LEVEL_MAP, compat: REASONING_COMPAT }
+					: {}),
 				input: ["text" as const],
 				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 				contextWindow: CONTEXT_WINDOW,

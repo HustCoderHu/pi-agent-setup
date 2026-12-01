@@ -85,10 +85,10 @@ Windows 上还需设 `PI_SUBAGENTS_TEMP_ROOT` 指向常规盘（TEMP 落在 RAM 
 ```bash
 cp extensions/gateway-discovery.ts ~/.pi/agent/extensions/gateway-discovery.ts
 cp models.example.json ~/.pi/agent/models.json   # 有现成 models.json 的话，只抄 modelOverrides 部分
-pi --list-models | grep -c '^local-cpa'          # 期望 28 (网关现有模型数, 死模型也在列)
+pi --list-models | grep -c '^local-cpa'          # 期望 31 (网关现有 34 个, 减去 3 个非 chat; 死模型也在列)
 ```
 
-注意两点：扩展注册的模型会**整片替换**该 provider 的模型，所以原有模型元数据必须写在 `modelOverrides` 而不是 `models`；`thinkingLevelMap` 里的 `off` 必须映射成 `null`，否则选 `off` 会发出 `effort: high`。
+注意两点：扩展注册的模型会**整片替换**该 provider 的模型，所以原有模型元数据必须写在 `modelOverrides` 而不是 `models`；扩展现在默认把发现的所有模型标记为 `reasoning` 并给出完整 `thinkingLevelMap`，`off` 写成 `"none"` 才会在选 `off` 时显式发 `thinking: { type: "disabled" }`，写成 `null` 则该档不出现、也没有显式关闭。
 
 可选：要让长会话可逆压缩（块可逆、按增量折叠、支持 `decompress` 取回原文，细节见 [`billion-context-setup.md`](billion-context-setup.md)）：
 

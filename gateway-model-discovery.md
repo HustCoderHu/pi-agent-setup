@@ -107,6 +107,7 @@ Copy-Item extensions\gateway-discovery.ts "$env:USERPROFILE\.pi\agent\extensions
 | `PI_CPA_EXCLUDE` | `amdev/d3,amdev/d3-flash,amdev/Clef` | 逗号分隔的排除列表（非 chat 模型） |
 | `PI_CPA_CONTEXT` | `1000000` | 发现模型的默认上下文窗口 |
 | `PI_CPA_MAX_TOKENS` | `32768` | 发现模型的默认输出上限 |
+| `PI_CPA_REASONING` | `1` | 是否把所有发现模型标为 `reasoning` 并附带 `thinkingLevelMap`；`0` 关闭 |
 | `PI_CODING_AGENT_DIR` | `~/.pi/agent` | 决定缓存文件位置 |
 
 缓存写在 `<agent-dir>/cache/gateway-models.json`，网关拉取失败时用上次结果回退（见第 8 节）。
@@ -117,7 +118,7 @@ Copy-Item extensions\gateway-discovery.ts "$env:USERPROFILE\.pi\agent\extensions
 cp models.example.json ~/.pi/agent/models.json
 ```
 
-里面是 provider `local-cpa` 的定义 + 16 条 `modelOverrides`（`zz-dsv41f` + 8 个 amdev + 2 个 zhizitech + 5 个 nvidia），其中 15 条标了 `reasoning: true` 和 `thinkingLevelMap`（`zhizitech/muse-spark-1.3-contributor` 探测无 thinking，未标）。只改 `baseUrl` / `apiKey` 就能用；没用到的模型可以整条删。
+里面是 provider `local-cpa` 的定义 + 16 条 `modelOverrides`（`zz-dsv41f` + 8 个 amdev + 2 个 zhizitech + 5 个 nvidia）。扩展现在默认把发现的所有模型标为 `reasoning` 并带 `thinkingLevelMap { off: "none", xhigh, max }`，override 只需描述差异：15 条 `reasoning: true` 带完整的 `compat.forceAdaptiveThinking`，`zhizitech/muse-spark-1.3-contributor` 探测无 thinking，覆盖为 `reasoning: false`。只改 `baseUrl` / `apiKey` 就能用；没用到的模型可以整条删。
 
 ### 4.3 重启
 
@@ -125,7 +126,7 @@ cp models.example.json ~/.pi/agent/models.json
 pi --list-models
 ```
 
-期望 `local-cpa` 下有 28 个模型（网关现有 31 个减去扩展 `PI_CPA_EXCLUDE` 排除的 3 个非 chat 模型 `amdev/d3`、`amdev/d3-flash`、`amdev/Clef`）。改完扩展文件用会话内 `/reload`（会走 shutdown → startup，扩展随之重载）；改 `models.json` 不用重启，打开 `/model` 时会重读。
+期望 `local-cpa` 下有 31 个模型（网关现有 34 个减去扩展 `PI_CPA_EXCLUDE` 排除的 3 个非 chat 模型 `amdev/d3`、`amdev/d3-flash`、`amdev/Clef`；网关模型数会变，以实际为准）。改完扩展文件用会话内 `/reload`（会走 shutdown → startup，扩展随之重载）；改 `models.json` 不用重启，打开 `/model` 时会重读。
 
 ## 5. 坑 1：扩展的模型清单会整片替换 provider
 
@@ -168,7 +169,7 @@ local-cpa   nvidia/z-ai-glm-5.3-flash    200K     32.8K    no     no
 local-cpa   zz-dsv41f                    1M       65.5K    yes    no
 ```
 
-`modelOverrides` 里没写的模型沿用发现值（1M / 32.8K / `reasoning=false`）。
+`modelOverrides` 里没写的模型沿用发现值（1M / 32.8K / `reasoning=true` + 7 档 `thinkingLevelMap`）。个别模型若不支持 thinking，用 override 改回 `reasoning: false`。
 
 ## 6. 坑 2：`thinkingLevelMap` 与 `off`
 
@@ -189,20 +190,21 @@ output_config: { effort: "<thinkingLevelMap 映射出来的字符串>" }
 | `low` | `low` |
 | `medium` | `medium` |
 | `high` | `high` |
-| `off` / `xhigh` / `max` / 其它 | `high` |
+| `xhigh` / `max` | 必须显式映射成字符串才出现 |
+| `off` | 发 `thinking: { type: "disabled" }`，见下 |
 
 两个直接后果：
 
-1. **`off` 必须显式映射成 `null`**。否则选择 `off` 会反手发出 `effort: "high"`——「关掉思考」变成「最高思考」。`null` 同时把该档从 `/thinking` 选择器里隐藏。
+1. **`off` 要真正关掉思考，必须映射成非 null（本仓库用 `"none"`）**。pi 选 `off` 时把 `reasoning` 置为 undefined，走 `thinkingEnabled: false`；只有 `thinkingLevelMap.off !== null` 时才会发 `thinking: { type: "disabled" }`（已实测网关返回 200）。写成 `null` 则该档从 `/thinking` 选择器里消失，也不发任何 thinking 参数，模型可能仍按默认思考。
 2. `xhigh` / `max` 是 opt-in：只有映射成字符串才出现。
 
 实测网关对 effort 的接受情况：对 5 个模型（`amdev/GLM-5.3-Flash`、`amdev/DeepSeek-V4-Flash`、`amdev/Qwen3.8-27B`、`nvidia/nvidia-nemotron-3-ultra-550b-a55b`、`nvidia/minimax-m3.1-flash`）逐个发 `minimal` / `low` / `medium` / `high` / `xhigh` / `max` 共 30 次请求，**全部返回正常消息，零 `invalid_request`**。因此映射可以统一写成：
 
 ```json
-"thinkingLevelMap": { "off": null, "xhigh": "xhigh", "max": "max" }
+"thinkingLevelMap": { "off": "none", "xhigh": "xhigh", "max": "max" }
 ```
 
-只显式写三档，`minimal`/`low`/`medium`/`high` 走默认映射，避免写死不必要的参数。
+只显式写三档；`minimal` / `low` / `medium` / `high` 走默认映射（`low` / `low` / `medium` / `high`），`off` 只用来触发显式关闭。
 
 > 反复踩到的一点：**限流与超时不能当成「不支持」**。`nvidia/z-ai-glm-5.3-flash` 连续两次 200s 超时，`amdev/DeepSeek-V4.1-Flash` 会报 `All credentials for model ... are cooling down`，这些都是容量/网络问题，与参数合法性无关。判据应该看错误类型：`invalid_request_error` 才是真不支持。
 
@@ -263,17 +265,17 @@ node scripts/probe-gateway-models.mjs GLM      # 只探 id 含 GLM 的
 | `hy3`、`hy4free` | 否 | - | - | 上游 400：不允许该用户类型 / 服务信息缺失 |
 | `amdev/d3`、`d3-flash`、`Clef` | **否** | - | - | `not a chat model; call /v1/systemone` |
 
-汇总（2026-11-30）：31 个里 21 个可 chat，其中 20 个能出 thinking 块。
+汇总（2026-11-30 快照，当时网关 31 个）：31 个里 21 个可 chat，其中 20 个能出 thinking 块。
 
 据此 `modelOverrides` 里的划分（共 16 条）：
 
-- 会思考的 15 条：`reasoning: true` + `thinkingLevelMap { off: null, xhigh, max }` + `compat.forceAdaptiveThinking: true`
-- `zhizitech/muse-spark-1.3-contributor`：探测未出 thinking，不标 `reasoning`
-- 多个可 chat 的 no-slash 模型（`olm-dsv41f` / `my-wb2api-dsv41f` / `503wb2api-dsv4.1f` / `zz-hy4-flash-free`）未写 override，沿用发现值（`reasoning=false`）；要用它们的 thinking 能力就自行补 override
+- 会思考的 15 条：`reasoning: true` + `thinkingLevelMap { off: "none", xhigh, max }` + `compat.forceAdaptiveThinking: true`
+- `zhizitech/muse-spark-1.3-contributor`：探测未出 thinking，`modelOverrides` 覆盖为 `reasoning: false`
+- 未写 override 的可 chat 模型（`olm-dsv41f` / `my-wb2api-dsv41f` / `503wb2api-dsv4.1f` / `zz-hy4-flash-free` 等）继承扩展默认值（`reasoning: true` + 7 档 + 1M/32.8K），可直接切 thinking；若实际不支持，用 override 改回 `reasoning: false`
 - 非 chat 的三个：扩展排除列表里，直接不出现
 - 死模型（`410 Gone` / `unknown provider` / `hy*`）：网关 `/v1/models` 仍列着，但选中会在请求时报错；想彻底避开加进 `PI_CPA_EXCLUDE`
 
-验证：`pi --list-models | grep '^local-cpa'` 共 28 行，其中 `thinking` 列 15 个 `yes`。
+验证：`pi --list-models | grep '^local-cpa'` 共 31 行，其中 `thinking` 列 30 个 `yes`（唯一 `no` 是覆盖为 `reasoning: false` 的 muse-spark）。
 
 ## 8. 网关挂了会怎样
 
@@ -286,7 +288,7 @@ nvidia       google/gemma-3-12b-it ...
 （local-cpa 一行都没有）
 ```
 
-现在扩展会先写缓存再回退，同样的命令仍然列出 28 个 `local-cpa` 模型（元数据取缓存里的 id + `models.json` 的 override）。缓存文件：
+现在扩展会先写缓存再回退，同样的命令仍然列出 31 个 `local-cpa` 模型（元数据取缓存里的 id + `models.json` 的 override）。缓存文件：
 
 ```json
 {
@@ -300,10 +302,10 @@ nvidia       google/gemma-3-12b-it ...
 ## 9. 验证清单
 
 ```bash
-# 1) 发现是否生效：应列出 28 个
+# 1) 发现是否生效：应列出 31 个
 pi --list-models | grep -c '^local-cpa'
 
-# 2) thinking 列应为 15 个 yes（16 条 override 中 15 条标 reasoning）
+# 2) thinking 列应为 30 个 yes（31 个里唯一覆盖为 false 的是 muse-spark）
 pi --list-models | grep '^local-cpa' | grep -c 'yes'
 
 # 3) 模糊搜索单个
@@ -319,7 +321,7 @@ pi -p "What is 17*23? Think then answer." --model amdev/Qwen3.8-27B
 
 # 6) 缓存回退
 PI_CPA_BASE_URL=http://localhost:9 pi --list-models | grep -c '^local-cpa'
-# 期望仍是 28
+# 期望仍是 31
 
 # 7) 原始网关清单，核对数量
 curl -s http://localhost:8317/v1/models -H "authorization: Bearer key" \
@@ -329,7 +331,7 @@ curl -s http://localhost:8317/v1/models -H "authorization: Bearer key" \
 node scripts/probe-gateway-models.mjs
 ```
 
-界面里：`/model` 搜 `amdev` 应能选中；`/thinking` 对 GLM 应出现 `minimal/low/medium/high/xhigh/max` 且**没有** `off`。
+界面里：`/model` 搜 `amdev` 应能选中；`/thinking` 对 GLM 应出现 `off/minimal/low/medium/high/xhigh/max` 全部 7 档。
 
 ## 10. 已知不确定项
 
