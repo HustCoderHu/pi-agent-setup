@@ -150,7 +150,7 @@ C:/Users/<user>/bin/toasty.exe "<正文>" -t "<标题>"
 - **标题默认取终端窗口名**: `CreateToolhelp32Snapshot` 建 pid->ppid 表, 沿父进程链上行最多 10 层, 每层用 `EnumWindows` 找该 pid 名下第一个"可见且有标题"的顶层窗口, 取 `GetWindowTextW`. 多开 pi 时能区分是哪个窗口. 拿不到退 `GetForegroundWindow`, 再没有才用扩展传的 `Pi`
 - **定位跟着终端走**: 用同一个父链窗口 `MonitorFromWindow` 找显示器(找不到才用鼠标所在显示器), 取该显示器 `rcWork`: 水平靠右 (`right - 宽 - MARGIN_X`), 纵向卡片顶边落在工作区高度的 1/4 处 (`POSITION_Y_RATIO = 0.25`, 超出底部回贴底边); 多显示器下不会弹到别的屏
 - 绘制: `WM_PAINT` 里 `FillRect`(描边 1px + 底色) + `SetBkMode(TRANSPARENT)` + `DrawTextW`, 标题 `DT_SINGLELINE | DT_END_ELLIPSIS`, 正文 `DT_WORDBREAK`; 高度先用 `DT_CALCRECT` 量出来再开窗
-- 尺寸: `SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2)`, 尺寸/字号都按目标显示器有效 DPI (`shcore.GetDpiForMonitor`) 缩放, 96 dpi 下宽 453 (原 680 的 2/3)
+- 尺寸: `SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2)`, 尺寸/字号都按目标显示器有效 DPI (`shcore.GetDpiForMonitor`) 缩放, 96 dpi 下宽 227 (原 680 的 1/3, 相对旧版 453 减半)
 - Win11 圆角: `DwmSetWindowAttribute(DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND)`, 老系统调用失败忽略
 - 声音: `winsound.PlaySound("SystemNotification", SND_ALIAS | SND_ASYNC | SND_NODEFAULT)`, 失败退 `MessageBeep()`
 - 右上角 X 关闭按钮: `CreatePen` + `MoveToEx`/`LineTo` 画两条斜线, 悬停时在 `WM_MOUSEMOVE` 里填深绿底、笔画改白, `TrackMouseEvent(TME_LEAVE)` 的 `WM_MOUSELEAVE` 复位; 点击 X 或卡片任意处立即关(`WM_LBUTTONDOWN`)
@@ -161,19 +161,19 @@ C:/Users/<user>/bin/toasty.exe "<正文>" -t "<标题>"
 
 | 常量 | 值 | 说明 |
 |---|---|---|
-| `TITLE_FONT_PT` | 19 | Segoe UI bold, `#0B3D0B` (深绿) |
-| `BODY_FONT_PT` | 16 | Segoe UI, `#10240F` (近黑) |
-| `WIDTH` | 453 | 卡片宽 (原 680 的 2/3) |
-| `MIN_HEIGHT` | 213 | 最小高; 内容多会更高 |
+| `TITLE_FONT_PT` | 16 | Segoe UI bold, `#0B3D0B` (深绿) |
+| `BODY_FONT_PT` | 13 | Segoe UI, `#10240F` (近黑) |
+| `WIDTH` | 227 | 卡片宽 (原 680 的 1/3) |
+| `MIN_HEIGHT` | 107 | 最小高; 内容多会更高 |
 | `MARGIN_X` / `MARGIN_Y` | 24 | 距右边 / 距顶 (纵向改用 `POSITION_Y_RATIO`) |
 | `POSITION_Y_RATIO` | 0.25 | 卡片顶边占工作区高度的比例 (1/4 处) |
 | `TIMEOUT_MS` | 8000 | 停留时长 |
-| `CLOSE_SIZE` / `CLOSE_MARGIN` | 32 / 8 | 右上角 X 按钮尺寸 / 距卡片右/上边距 |
-| `CLOSE_PEN` / `CLOSE_GLYPH_RATIO` | 3 / 0.26 | X 笔画粗细 / 笔画到按钮边缘内缩比例 |
+| `CLOSE_SIZE` / `CLOSE_MARGIN` | 16 / 4 | 右上角 X 按钮尺寸 / 距卡片右/上边距 |
+| `CLOSE_PEN` / `CLOSE_GLYPH_RATIO` | 2 / 0.26 | X 笔画粗细 / 笔画到按钮边缘内缩比例 |
 | `CLOSE_FG` / `CLOSE_HOVER_FG` / `CLOSE_HOVER_BG` | `#0B3D0B` / `#FFFFFF` / `#1F7A1F` | X 常态色 / 悬停笔画色 / 悬停底色 |
 | `BG` / `BORDER` | `#32CD32` / `#1F7A1F` | 卡片底色 (亮绿) / 描边 (深绿); 常量是 COLORREF `0x00BBGGRR` |
 
-实测窗口矩形(单屏 1920x1080, 工作区 top=0 bottom=1080): `453x213 @ (1443,270)`, 水平靠右、纵向在 1/4 高度处.
+实测窗口矩形(单屏 1920x1080, 工作区 top=0 bottom=1080): `227x107 @ (1669,270)`, 水平靠右、纵向在 1/4 高度处.
 
 ### 6.1 为什么弃用 tkinter: 它抢焦点
 
@@ -264,7 +264,7 @@ p.wait(timeout=20)
 EOF
 ```
 
-期望 `visible size=453x213 at (该屏工作区右边界-477, 工作区高度×0.25)`, `foreground unchanged=True`, 以及 `title='<终端窗口名>'`. 单屏 1920x1080 时位置是 `(1443,270)`.
+期望 `visible size=227x107 at (该屏工作区右边界-251, 工作区高度×0.25)`, `foreground unchanged=True`, 以及 `title='<终端窗口名>'`. 单屏 1920x1080 时位置是 `(1669,270)`.
 
 > 历史坑: tkinter 版这里会打 `foreground unchanged=False (stolen=True)`.
 

@@ -35,22 +35,22 @@ TITLE_MODE = os.environ.get("PI_NOTIFY_TITLE", "window").strip().lower()
 TITLE_MAX_CHARS = 56
 
 # 以下尺寸均为 96 dpi 下的逻辑像素, 实际按显示器 DPI 缩放
-TITLE_FONT_PT = 19
-BODY_FONT_PT = 16
-# 卡片宽度 = 原 680 的 2/3
-WIDTH = 453
-MIN_HEIGHT = 213
+TITLE_FONT_PT = 16
+BODY_FONT_PT = 13
+# 卡片宽度 = 原 680 的 1/3 (相对旧版 453 减半)
+WIDTH = 227
+MIN_HEIGHT = 107
 MARGIN_X = 24
 MARGIN_Y = 24
 # 卡片顶边的纵向位置占工作区高度的比例 (0.25 = 1/4 高度处)
 POSITION_Y_RATIO = 0.25
-PADDING = 20
+PADDING = 10
 TIMEOUT_MS = 8000
 
 # 右上角关闭按钮 (逻辑像素, 随 DPI 缩放)
-CLOSE_SIZE = 32
-CLOSE_MARGIN = 8
-CLOSE_PEN = 3
+CLOSE_SIZE = 16
+CLOSE_MARGIN = 4
+CLOSE_PEN = 2
 CLOSE_GLYPH_RATIO = 0.26  # X 笔画到按钮边缘的内缩比例
 
 # COLORREF 0x00BBGGRR = 亮绿底 + 深色字, 保证对比度
@@ -386,9 +386,9 @@ class Layout:
         self.dpi = dpi
         self.width = round(WIDTH * scale)
         self.padding = round(PADDING * scale)
-        self.pad_top = round(18 * scale)
-        self.gap = round(8 * scale)
-        self.pad_bottom = round(18 * scale)
+        self.pad_top = round(9 * scale)
+        self.gap = round(4 * scale)
+        self.pad_bottom = round(9 * scale)
         self.margin_x = round(MARGIN_X * scale)
         self.margin_y = round(MARGIN_Y * scale)
         self.min_height = round(MIN_HEIGHT * scale)
@@ -410,7 +410,7 @@ class Layout:
         self.close_pen = gdi32.CreatePen(PS_SOLID, pen_w, CLOSE_FG)
         self.close_pen_hover = gdi32.CreatePen(PS_SOLID, pen_w, CLOSE_HOVER_FG)
         self.height = self.min_height
-        self.title_h = round(34 * scale)
+        self.title_h = round(17 * scale)
 
     def _font(self, pt: int, weight: int) -> int:
         height = -round(pt * self.dpi / 72)
