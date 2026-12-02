@@ -107,7 +107,10 @@ Copy-Item extensions\gateway-discovery.ts "$env:USERPROFILE\.pi\agent\extensions
 | `PI_CPA_EXCLUDE` | `amdev/d3,amdev/d3-flash,amdev/Clef` | 逗号分隔的排除列表（非 chat 模型） |
 | `PI_CPA_CONTEXT` | `1000000` | 发现模型的默认上下文窗口 |
 | `PI_CPA_MAX_TOKENS` | `32768` | 发现模型的默认输出上限 |
-| `PI_CPA_REASONING` | `1` | 是否把所有发现模型标为 `reasoning` 并附带 `thinkingLevelMap`；`0` 关闭 |
+| `PI_CPA_REASONING` | `1` | 是否把未列入 `PI_CPA_NON_REASONING` 的模型标为 `reasoning` 并附带 `thinkingLevelMap`；`0` 全部关闭 |
+| `PI_CPA_NON_REASONING` | `zhizitech/muse-spark-1.3-contributor` | 逗号分隔的非 reasoning 模型；其余发现模型默认 reasoning |
+| `PI_CPA_IMAGE` | `1` | 是否把未列入 `PI_CPA_TEXT_ONLY` 的模型声明为支持图片；`0` 全部按纯文本 |
+| `PI_CPA_TEXT_ONLY` | 见扩展内 `DEFAULT_TEXT_ONLY` | 逗号分隔的纯文本模型；其余发现模型默认支持图片 |
 | `PI_CODING_AGENT_DIR` | `~/.pi/agent` | 决定缓存文件位置 |
 
 缓存写在 `<agent-dir>/cache/gateway-models.json`，网关拉取失败时用上次结果回退（见第 8 节）。
@@ -118,7 +121,7 @@ Copy-Item extensions\gateway-discovery.ts "$env:USERPROFILE\.pi\agent\extensions
 cp models.example.json ~/.pi/agent/models.json
 ```
 
-里面是 provider `local-cpa` 的定义 + 16 条 `modelOverrides`（`zz-dsv41f` + 8 个 amdev + 2 个 zhizitech + 5 个 nvidia）。扩展现在默认把发现的所有模型标为 `reasoning` 并带 `thinkingLevelMap { off: "none", xhigh, max }`，override 只需描述差异：15 条 `reasoning: true` 带完整的 `compat.forceAdaptiveThinking`，`zhizitech/muse-spark-1.3-contributor` 探测无 thinking，覆盖为 `reasoning: false`。只改 `baseUrl` / `apiKey` 就能用；没用到的模型可以整条删。
+里面是 provider `local-cpa` 的定义 + 16 条 `modelOverrides`（`zz-dsv41f` + 8 个 amdev + 2 个 zhizitech + 5 个 nvidia），只保留网关 `/v1/models` 不返回的 `contextWindow` / `maxTokens`。reasoning、`thinkingLevelMap`、`compat.forceAdaptiveThinking` 和图片能力全部由扩展默认给出，个别例外写进扩展的否定清单（`PI_CPA_NON_REASONING` / `PI_CPA_TEXT_ONLY`），不再逐模型写进 `models.json`。只改 `baseUrl` / `apiKey` 就能用；没用到的模型可以整条删。
 
 ### 4.3 重启
 
@@ -150,7 +153,6 @@ local-cpa  amdev/GLM-5.3-Flash           1M     32.8K   no     ← 覆盖配置�
       "apiKey": "key",
       "modelOverrides": {
         "amdev/GLM-5.3-Flash": {
-          "reasoning": true,
           "contextWindow": 1000000,
           "maxTokens": 65535
         }
@@ -169,7 +171,7 @@ local-cpa   nvidia/z-ai-glm-5.3-flash    200K     32.8K    no     no
 local-cpa   zz-dsv41f                    1M       65.5K    yes    no
 ```
 
-`modelOverrides` 里没写的模型沿用发现值（1M / 32.8K / `reasoning=true` + 7 档 `thinkingLevelMap`）。个别模型若不支持 thinking，用 override 改回 `reasoning: false`。
+`modelOverrides` 里没写的模型沿用发现值（1M / 32.8K / `reasoning=true` + 7 档 `thinkingLevelMap` + 图片）。个别模型若不支持 thinking，加进扩展的 `PI_CPA_NON_REASONING`（或改 `DEFAULT_NON_REASONING`），不要再用 override 写 `reasoning: false`。
 
 ## 6. 坑 2：`thinkingLevelMap` 与 `off`
 
@@ -229,9 +231,10 @@ curl -s http://localhost:8317/v1/messages \
 ```bash
 node scripts/probe-gateway-models.mjs          # 探测全部
 node scripts/probe-gateway-models.mjs GLM      # 只探 id 含 GLM 的
+PI_CPA_PROBE_IMAGE=1 node scripts/probe-gateway-models.mjs  # 额外探测图片输入
 ```
 
-输出表头为 `model / chat / thinking / tool_use / note`。`thinking` 列显示 `unknown(0)` 时不要直接当“不支持”，同一模型不同档位的字符数波动很大。
+输出表头为 `model / chat / thinking / tool_use / image / note`（`image` 列仅在 `PI_CPA_PROBE_IMAGE=1` 时实际探测，否则为 `-`）。`thinking` 列显示 `unknown(0)` 时不要直接当“不支持”，同一模型不同档位的字符数波动很大。
 
 **这个方法只能定性，不能定量**：同一模型不同档位的 thinking 字符数从 0 到 2896 大幅波动（GLM 在 `minimal` 下是 0、`medium` 下是 676、`high` 下是 17），所以只有「至少出现过一次 thinking 块」才能当能力依据。
 
@@ -267,15 +270,31 @@ node scripts/probe-gateway-models.mjs GLM      # 只探 id 含 GLM 的
 
 汇总（2026-11-30 快照，当时网关 31 个）：31 个里 21 个可 chat，其中 20 个能出 thinking 块。
 
-据此 `modelOverrides` 里的划分（共 16 条）：
+据此扩展的默认划分：
 
-- 会思考的 15 条：`reasoning: true` + `thinkingLevelMap { off: "none", xhigh, max }` + `compat.forceAdaptiveThinking: true`
-- `zhizitech/muse-spark-1.3-contributor`：探测未出 thinking，`modelOverrides` 覆盖为 `reasoning: false`
-- 未写 override 的可 chat 模型（`olm-dsv41f` / `my-wb2api-dsv41f` / `503wb2api-dsv4.1f` / `zz-hy4-flash-free` 等）继承扩展默认值（`reasoning: true` + 7 档 + 1M/32.8K），可直接切 thinking；若实际不支持，用 override 改回 `reasoning: false`
+- 会思考的模型：默认 `reasoning: true` + `thinkingLevelMap { off: "none", xhigh, max }` + `compat.forceAdaptiveThinking: true`，无需写进 `models.json`
+- `zhizitech/muse-spark-1.3-contributor`：探测未出 thinking，列在扩展 `DEFAULT_NON_REASONING`
+- 图片：默认支持，扩展 `DEFAULT_TEXT_ONLY` 里的 4 个模型按纯文本处理（见 7.1）
+- 未写 override 的可 chat 模型（`olm-dsv41f` / `my-wb2api-dsv41f` / `503wb2api-dsv4.1f` / `zz-hy4-flash-free` 等）继承扩展默认值（`reasoning: true` + 7 档 + 图片 + 1M/32.8K），可直接切 thinking；若实际不支持，加进 `PI_CPA_NON_REASONING`
 - 非 chat 的三个：扩展排除列表里，直接不出现
 - 死模型（`410 Gone` / `unknown provider` / `hy*`）：网关 `/v1/models` 仍列着，但选中会在请求时报错；想彻底避开加进 `PI_CPA_EXCLUDE`
 
-验证：`pi --list-models | grep '^local-cpa'` 共 31 行，其中 `thinking` 列 30 个 `yes`（唯一 `no` 是覆盖为 `reasoning: false` 的 muse-spark）。
+验证：`pi --list-models | grep '^local-cpa'` 共 31 行，`thinking` 列 30 个 `yes`（唯一 `no` 是 `DEFAULT_NON_REASONING` 里的 muse-spark），`images` 列 27 个 `yes`（4 个 `no` 是 `DEFAULT_TEXT_ONLY`）。
+
+### 7.1 图片输入实测
+
+判据：向 `POST /v1/messages` 发一张 64x64 纯红 PNG，问 "What color is this image? Answer with one word."。网关/上游返回正常响应即视为接受图片；明确返回 `does not support image input` 或 `multimodal processing is not enabled` 视为不支持。注意 `/v1/models` 两种协议格式和网关 `config.yaml` 都不返回 `input-modalities`，无法自动发现。
+
+实测不支持图片的模型（扩展 `DEFAULT_TEXT_ONLY`）：
+
+- `amdev/DeepSeek-V4-Flash`
+- `amdev/Qwen3.8-Flash-Next`
+- `nvidia/nvidia-nemotron-3-ultra-550b-a55b`
+- `nvidia/nvidia-nemotron-3.5-lightning-30b-a3b`
+
+其余可 chat 模型均接受图片，其中直接答出 `Red` 的有：`zz-dsv41f`、`amdev/DeepSeek-V4.1-Flash`、`amdev/Gemma-4-31B-IT`、`amdev/MiniCPM-V-4.7-35B-A3B`、`zhizitech/muse-spark-1.3-contributor`、`nvidia/stepfun-ai-step-5-preview`、`my-wb2api-dsv41f`、`zz-glm-5.3-flash`、`hy4flash-free`、`olm-dsv41f`、`deepseek-v4-1-flash-261017`。部分 reasoning 模型只返回 thinking 块或 `max_tokens` 截断，但请求被接受，按支持图片处理。
+
+`nvidia/google-gemma-4-31b-it`、`nvidia/nvidia-nemotron-3-super-120b-a12b`、`nvidia/deepseek-ai-deepseek-v4-flash-0731` 已 410 EOL，`zhizitech/longcat-*` / `meta666` 是 unknown provider，不参与能力判定。
 
 ## 8. 网关挂了会怎样
 
@@ -297,7 +316,7 @@ nvidia       google/gemma-3-12b-it ...
 }
 ```
 
-缓存里没有元数据是有意的：元数据的唯一权威是 `models.json` 的 `modelOverrides`，缓存只负责「有哪些 id」。
+缓存里没有元数据是有意的：元数据由扩展默认值 + `models.json` 的 `modelOverrides` 决定，缓存只负责「有哪些 id」。
 
 ## 9. 验证清单
 
@@ -305,8 +324,11 @@ nvidia       google/gemma-3-12b-it ...
 # 1) 发现是否生效：应列出 31 个
 pi --list-models | grep -c '^local-cpa'
 
-# 2) thinking 列应为 30 个 yes（31 个里唯一覆盖为 false 的是 muse-spark）
-pi --list-models | grep '^local-cpa' | grep -c 'yes'
+# 2) thinking 列应为 30 个 yes（唯一 no 是 muse-spark）
+pi --list-models | awk '$1=="local-cpa" && $5=="yes"' | wc -l
+
+# 2b) images 列应为 27 个 yes（4 个 no 是 DEFAULT_TEXT_ONLY）
+pi --list-models | awk '$1=="local-cpa" && $6=="yes"' | wc -l
 
 # 3) 模糊搜索单个
 pi --list-models amdev
@@ -327,8 +349,8 @@ PI_CPA_BASE_URL=http://localhost:9 pi --list-models | grep -c '^local-cpa'
 curl -s http://localhost:8317/v1/models -H "authorization: Bearer key" \
   | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.parse(s).data.length))"
 
-# 8) 模型能力探测（分钟级，串行）
-node scripts/probe-gateway-models.mjs
+# 8) 模型能力探测（分钟级，串行；加 PI_CPA_PROBE_IMAGE=1 同时测图片）
+PI_CPA_PROBE_IMAGE=1 node scripts/probe-gateway-models.mjs
 ```
 
 界面里：`/model` 搜 `amdev` 应能选中；`/thinking` 对 GLM 应出现 `off/minimal/low/medium/high/xhigh/max` 全部 7 档。
@@ -336,7 +358,7 @@ node scripts/probe-gateway-models.mjs
 ## 10. 已知不确定项
 
 1. `zz-dsv41f` 的 `contextWindow` / `maxTokens` 按用户要求定为 1M / 65.5K；`amdev/*` 是按模型量级推测的；网关内 `nvidia/*` 一律 200K / 32.8K。要准确就补 `modelOverrides`——网关的 `/v1/models` 不返回任何元数据。
-2. 图像输入未验证，全部按 `input: ["text"]` 处理（被丢图时有占位文本，不会报错）。`Gemma-4-31B-IT`、`MiniCPM-V`、`nvidia/nvidia-nemotron-3.5-super-vl-120b-a12b` 名字看着支持视觉，但没实测。
+2. 图片能力按「默认支持 + `DEFAULT_TEXT_ONLY` 否定清单」处理，依据见 7.1。`/v1/models` 与网关 `config.yaml` 都不返回 `input-modalities`，无法自动发现；新增纯文本模型需要加进 `PI_CPA_TEXT_ONLY` / `DEFAULT_TEXT_ONLY`。未登记的新模型会先被标为支持图片，传图时由上游报错。
 3. 非 adaptive 路径（`thinking: { type: "enabled", budget_tokens }`）**没测**；`compat.forceAdaptiveThinking: true` 是照抄既有配置 + adaptive 路径验证过的那一条。
 4. 这套依赖扩展文件。禁用扩展后，`models.json` 里只有 `modelOverrides`、没有 `models` 数组，`local-cpa` 会变成空 provider；如果想让它在无扩展时也至少有一个可用模型，可以往 `models.json` 里再放一条 `models` 条目（注意第 5 节的替换行为）。
 5. `nvidia/z-ai-glm-5.3-flash` 两次 200s 超时，thinking 能力未知；三个 `410 Gone` 模型上游已下线、`zhizitech/longcat-*` / `meta666` 返回 `unknown provider`、`hy3` / `hy4free` 上游 400，但网关 `/v1/models` 仍然列着，选中会在请求时报错。想彻底避开可以把它们加进扩展的 `PI_CPA_EXCLUDE`。

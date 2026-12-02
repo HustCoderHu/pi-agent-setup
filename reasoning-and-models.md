@@ -33,7 +33,7 @@
 - 内置默认是 `medium`。
 - 是否有 thinking 能力看 `pi --list-models` 的 `thinking` 列（`yes`/`no`）；`no` 的模型设了也不会有思考块。
 - 实际可选档位还受模型自身限制，超出会被 **clamp**（先往上找，找不到再往下找），不会报错。自定义模型可在 `models.json` 用 `thinkingLevelMap` 决定开放哪些档（`null` 表示隐藏该档），详见 pi 文档 `docs/models.md#map-thinking-levels`。
-- 实际可选档位由每个模型的 `thinkingLevelMap` 决定。本机现状：发现扩展默认把所有网关模型标为 `reasoning`，统一写 `thinkingLevelMap { off: "none", xhigh, max }`，即 `off` 在内的 7 档全开；选 `off` 时 pi 显式发 `thinking: { type: "disabled" }`。个别探测无 thinking 的模型（`zhizitech/muse-spark-1.3-contributor`）在 `modelOverrides` 里覆盖回 `reasoning: false`。默认映射表与 `off` 的两种写法区别，见 [`gateway-model-discovery.md`](gateway-model-discovery.md) 第 6 节。
+- 实际可选档位由每个模型的 `thinkingLevelMap` 决定。本机现状：发现扩展默认把除否定清单外的网关模型标为 `reasoning`，统一写 `thinkingLevelMap { off: "none", xhigh, max }`，即 `off` 在内的 7 档全开；选 `off` 时 pi 显式发 `thinking: { type: "disabled" }`。个别探测无 thinking 的模型（`zhizitech/muse-spark-1.3-contributor`）由发现扩展的 `DEFAULT_NON_REASONING` / `PI_CPA_NON_REASONING` 排除，不再在 `modelOverrides` 里逐条覆盖。默认映射表与 `off` 的两种写法区别，见 [`gateway-model-discovery.md`](gateway-model-discovery.md) 第 6 节。
 
 ---
 

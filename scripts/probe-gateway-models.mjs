@@ -12,6 +12,8 @@
  *   - 正常返回但无 thinking 块 -> 记 unknown, 不能直接判死: 同一模型不同档位的
  *     thinking 字符数波动很大, 只有反复探到 0 才可信
  *   - rate_limit / capacity / timeout 不是能力判据, 会重试
+ *   - 设 PI_CPA_PROBE_IMAGE=1 时额外探一次图片输入: 能正常返回即视为支持,
+ *     明确报 does not support image / multimodal 未启用则视为不支持
  */
 
 const BASE = (process.env.PI_CPA_BASE_URL || "http://localhost:8317").replace(/\/+$/, "");
@@ -30,6 +32,11 @@ const TOOLS = [
     input_schema: { type: "object", properties: { x: { type: "string" } } },
   },
 ];
+
+const IMAGE_B64 =
+  "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAYklEQVR4nO3PMQ0AIADAMEAD/pUhBhEcDcmqYJtn7/GzpQNeNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaBdQ5MBhKWjHDQAAAAASUVORK5CYII=";
+const IMAGE_PROMPT = "What color is this image? Answer with one word.";
+const PROBE_IMAGE = process.env.PI_CPA_PROBE_IMAGE === "1";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -51,13 +58,25 @@ function errorText(raw) {
   }
 }
 
-async function call(model, { thinking, tools }) {
+async function call(model, { thinking, tools, image }) {
   const body = {
     model,
     max_tokens: 1024,
     ...(thinking ? { thinking: { type: "adaptive" }, output_config: { effort: "high" } } : {}),
     ...(tools ? { tools: TOOLS } : {}),
-    messages: [{ role: "user", content: tools ? TOOL_PROMPT : ASK }],
+    messages: [
+      {
+        role: "user",
+        content: image
+          ? [
+              { type: "image", source: { type: "base64", media_type: "image/png", data: IMAGE_B64 } },
+              { type: "text", text: IMAGE_PROMPT },
+            ]
+          : tools
+            ? TOOL_PROMPT
+            : ASK,
+      },
+    ],
   };
   const response = await fetch(`${BASE}/v1/messages`, {
     method: "POST",
@@ -83,7 +102,16 @@ async function call(model, { thinking, tools }) {
   const thinkChars = blocks
     .filter((block) => block.type === "thinking")
     .reduce((total, block) => total + (block.thinking || "").length, 0);
-  return { kind: "ok", thinkChars, toolCalls: blocks.filter((b) => b.type === "tool_use").length };
+  const text = blocks
+    .filter((block) => block.type === "text")
+    .map((block) => block.text || "")
+    .join("");
+  return {
+    kind: "ok",
+    thinkChars,
+    toolCalls: blocks.filter((b) => b.type === "tool_use").length,
+    text,
+  };
 }
 
 async function callWithRetry(model, options) {
@@ -119,17 +147,28 @@ const rows = [];
 for (const id of ids) {
   const think = await callWithRetry(id, { thinking: true, tools: false });
   if (think.kind !== "ok") {
-    rows.push([id, "no", "-", "-", think.detail]);
+    rows.push([id, "no", "-", "-", "-", think.detail]);
     continue;
   }
   const tool = await callWithRetry(id, { thinking: false, tools: true });
   const toolVerdict =
     tool.kind === "ok" ? (tool.toolCalls > 0 ? "yes" : "no") : `err:${tool.detail.slice(0, 40)}`;
   const thinkVerdict = think.thinkChars > 0 ? `yes(${think.thinkChars})` : "unknown(0)";
-  rows.push([id, "yes", thinkVerdict, toolVerdict, ""]);
+  let imageVerdict = "-";
+  if (PROBE_IMAGE) {
+    const image = await callWithRetry(id, { thinking: false, tools: false, image: true });
+    if (image.kind === "ok") {
+      imageVerdict = /\bred\b/i.test(image.text || "") ? "yes(red)" : "yes";
+    } else if (/does not support image|multimodal.*not enabled|not support.*image/i.test(image.detail)) {
+      imageVerdict = "no";
+    } else {
+      imageVerdict = `err:${image.detail.slice(0, 40)}`;
+    }
+  }
+  rows.push([id, "yes", thinkVerdict, toolVerdict, imageVerdict, ""]);
 }
 
-const header = ["model", "chat", "thinking", "tool_use", "note"];
+const header = ["model", "chat", "thinking", "tool_use", "image", "note"];
 const widths = header.map((name, index) =>
   Math.max(name.length, ...rows.map((row) => String(row[index] ?? "").length)),
 );

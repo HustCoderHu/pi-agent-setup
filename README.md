@@ -15,8 +15,8 @@
 | `subagents/config.json` | `npm:pi-subagents` 的可移植配置（关掉 under-editor async widget，只留 FleetView） | `~/.pi/agent/extensions/subagent/config.json` |
 | `gateway-model-discovery.md` | 网关模型自动发现完整记录：为何 `/model` 看不到 amdev/nvidia、pi 的模型数据源、`refreshModels` 扩展实现、`modelOverrides` 坑、`thinkingLevelMap` 默认映射表、网关模型实测 | 只读参考，不用拷 |
 | `extensions/gateway-discovery.ts` | 把网关 `/v1/models` 的模型自动注册给 pi（带缓存回退） | `~/.pi/agent/extensions/gateway-discovery.ts` |
-| `models.example.json` | `models.json` 样例：`local-cpa` provider + 16 条 `modelOverrides`（含 `thinkingLevelMap`，15 条标了 `reasoning`） | `~/.pi/agent/models.json` |
-| `scripts/probe-gateway-models.mjs` | 探测网关每个模型的能力（chat / thinking / tool_use），带限流重试 | 只读参考，放到哪里都能跑 |
+| `models.example.json` | `models.json` 样例：`local-cpa` provider + 16 条 `modelOverrides`（仅 `contextWindow` / `maxTokens`；reasoning 与图片能力由发现扩展的默认值 + 否定清单决定） | `~/.pi/agent/models.json` |
+| `scripts/probe-gateway-models.mjs` | 探测网关每个模型的能力（chat / thinking / tool_use；设 `PI_CPA_PROBE_IMAGE=1` 加测图片输入），带限流重试 | 只读参考，放到哪里都能跑 |
 | `scripts/pi-session-prune.mjs` | 清理会话文件里的死分叉：Escape 回退重发会在同一个 jsonl 里留下旁支，pi 没有删除 API，这个脚本按当前 leaf 重写文件（默认 dry-run，`--write` 前自动备份） | 只读参考，`node scripts/pi-session-prune.mjs <session.jsonl\|目录>` |
 | `billion-context-setup.md` | 上下文压缩层 `billion-context`（`bili`）的安装配置记录：内联模式、三档提示词成本、参数单位（比例/token/字符/字节）、五档压缩触发、压缩阈值调优、压缩对前缀缓存的代价、存储迁移到别的盘、gc 与 WAL、资源实测、坑 | 只读参考，不用拷 |
 | `billion-context.example.json` | `bili` 配置样例：64 槽 + `residentMaxBytes` 4 GiB + `hardMaxBytes` 256 MiB + `promptPack: lean` + `sessions.gc` 28 天 + `nudgeGrowthTokens: 80000` + `maxContextLimit` 18.2% + `emergencyThresholdPercent` 30% + `minPressureBenefitTokens` 30000 + `ccr` + WAL 上限 64 MiB + 存储迁到 D 盘 | `~/.config/billion-context/billion-context.json`（`logFile` / `sessions.dir` 两行改成自己机器的路径） |
@@ -88,7 +88,7 @@ cp models.example.json ~/.pi/agent/models.json   # 有现成 models.json 的话�
 pi --list-models | grep -c '^local-cpa'          # 期望 31 (网关现有 34 个, 减去 3 个非 chat; 死模型也在列)
 ```
 
-注意两点：扩展注册的模型会**整片替换**该 provider 的模型，所以原有模型元数据必须写在 `modelOverrides` 而不是 `models`；扩展现在默认把发现的所有模型标记为 `reasoning` 并给出完整 `thinkingLevelMap`，`off` 写成 `"none"` 才会在选 `off` 时显式发 `thinking: { type: "disabled" }`，写成 `null` 则该档不出现、也没有显式关闭。
+注意三点：扩展注册的模型会**整片替换**该 provider 的模型，所以原有模型元数据必须写在 `modelOverrides` 而不是 `models`；扩展默认把发现的所有模型标为 reasoning 且支持图片，`off` 写成 `"none"` 才会在选 `off` 时显式发 `thinking: { type: "disabled" }`（写成 `null` 则该档不出现、也没有显式关闭）；例外模型用扩展的 `PI_CPA_NON_REASONING` / `PI_CPA_TEXT_ONLY` 排除，不再往 `models.json` 里逐条写能力字段。
 
 可选：要让长会话可逆压缩（块可逆、按增量折叠、支持 `decompress` 取回原文，细节见 [`billion-context-setup.md`](billion-context-setup.md)）：
 
