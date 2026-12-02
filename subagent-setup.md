@@ -2,6 +2,8 @@
 
 本机 `~/.pi/agent` 是 `D:/docs/github_repo/LLM/.pi/agent` 的链接, 两份是同一批文件. 本文记录 **2026-11-28** 在 Windows 上把 subagent 能力装好的完整过程, 含一次失败的自建尝试、最终选型依据, 以及一个只有 Windows 才会踩的 EISDIR 坑. pi coding agent **1.7.0**, 扩展 **pi-subagents 0.90.0**.
 
+2026-12-02 更新: 当前 `~/.pi/agent` 是 C: 下的真实目录, 仓库在 `E:/docs/github_repo/LLM`; 自定义 agent 与仓库符号链接见第十节.
+
 ## 一、结论
 
 **不要自建, 用 `npm:pi-subagents`(nicobailon)**. 官方示例目录里那个 `examples/extensions/subagent/` 只是个演示, 缺三个关键能力, 补起来不如直接用现成的.
@@ -110,7 +112,7 @@ PI_SUBAGENTS_TEMP_ROOT=D:\sys_temp
 | `oracle` | 行动前的第二意见, 挑假设、找漂移, 不改文件(`advisor` 是同一角色的 Claude Code 兼容名) |
 | `delegate` | 轻量通用委派, 行为接近父会话 |
 
-自定义 agent 放 `.pi/agents/<name>.md`(项目)或 `~/.pi/agent/agents/`(全局), YAML frontmatter 支持 `model:` / `thinking:` / `tools:` / `max_turns:` / `color:` 等. 模型名支持模糊写法(`"haiku"`), 解析不到就继承父会话模型, 不会像官方示例那样因为写死 `claude-sonnet-4-5` 直接崩.
+自定义 agent 放 `.pi/agents/<name>.md`(项目)或 `C:\Users\Admin\.agents\`(全局; pi 1.7 `create` 实测落点, 文档写的 `~/.pi/agent/agents/` 在本机不是落点, 详见第十节), YAML frontmatter 支持 `model:` / `thinking:` / `tools:` / `max_turns:` / `color:` 等. 模型名支持模糊写法(`"haiku"`), 解析不到就继承父会话模型, 不会像官方示例那样因为写死 `claude-sonnet-4-5` 直接崩.
 
 ## 六、怎么看运行中 / 怎么介入
 
@@ -294,4 +296,79 @@ Windows 上还要设 `PI_SUBAGENTS_TEMP_ROOT` 指向一个 `realpathSync.native`
 
 FleetView 和检视器是 TUI 组件, 只能在交互会话里肉眼确认: 重启 pi 后敲 `/subagents-fleet`, 看列表是否出现, 进一个在跑的 agent 看 transcript 是否实时跟进, 试一次 steer 和 stop.
 
-Last updated: 2026-11-28
+## 十、自定义 agent 与仓库符号链接
+
+2026-12-02 实测补充.
+
+### 路径
+
+- pi 1.7 的 `subagent({ action: "create" })` 把 user agent 写到 `C:\Users\Admin\.agents\<name>.md`.
+  官方 `docs/agents.md` 写的 `~/.pi/agent/agents/` 在本机不是实际落点.
+- 项目级仍是 `.pi/agents/<name>.md` (兼容 `.agents/**/*.md`).
+- 仓库源文件放 `pi-agent-setup/subagents/agents/<name>.md`, 本机 agent 路径用符号链接指过去, 改仓库即改 agent.
+
+### 建链接
+
+```bash
+rm -f /c/Users/Admin/.agents/myge.md
+cmd //c mklink "C:\Users\Admin\.agents\myge.md" "E:\docs\github_repo\LLM\pi-agent-setup\subagents\agents\myge.md"
+```
+
+- MSYS/Git Bash 下必须用 `cmd //c`; `cmd /c` 会被路径转换吃掉, 实际只启动一个空 cmd, 不会建链接.
+- 文件符号链接需要开发者模式或管理员权限, 与 README 里 CLAUDE.md 的做法一致.
+- 验证: `ls -la ~/.agents/myge.md` 应显示 `lrwxrwxrwx`, `readlink` 指回仓库; `subagent({ action: "get", agent: "myge" })` 能解析.
+
+### myge 定义
+
+仓库文件 `subagents/agents/myge.md`:
+
+```yaml
+---
+name: myge
+description: 独立执行的通用子代理: 不继承父会话对话上下文, 禁止再创建子代理, 其余能力保留
+tools: read, bash, edit, write, grep, find, ls, vcc_recall, codemode, mcp:exa
+excludeTools: subagent, subagents_enable, subagent_supervisor
+systemPromptMode: append
+inheritProjectContext: true
+inheritGlobalContext: true
+inheritSkills: true
+defaultContext: fresh
+async: true
+---
+
+你是一个独立执行的通用子代理. 只处理交给你的任务, 不要假设存在父会话的对话历史. 禁止再创建或委派子代理; 需要更多上下文时自行用工具读取. 最终回答保持简洁, 说明关键文件, 决策和遗留风险.
+```
+
+字段说明:
+
+- `defaultContext: fresh`: 不继承父会话对话上下文.
+- `tools` 用显式 allowlist: `tools: inherit` 拿不到 codemode 和 MCP, 且 `grep/find/ls` 不在子会话默认工具集里.
+- `excludeTools` 去掉 `subagent / subagents_enable / subagent_supervisor`, 禁止再创建 agent; allowlist 本来不含它们, 属于双保险.
+- `async: true`: `vcc_recall` 等 ambient 扩展工具只在后台子会话加载; 前台会因 provider 缺失直接失败.
+- `inheritGlobalContext: true` 必须配合 `inheritProjectContext: true` 才生效.
+- `inheritSkills: true`: 注入 skill 目录 (name/description/location), 不内联全文.
+
+### 实测 (子会话 session.jsonl)
+
+```text
+sections: preamble, tools, rules, docs, addendum, project_context, skills, cwd, mcp_servers
+tools: read, bash, edit, write, grep, find, ls, vcc_recall, codemode, contact_supervisor,
+       mcp__exa__web_search_exa, mcp__exa__web_fetch_exa, mcp__exa__agent_run, mcp__exa__agent_run_status
+subagent: 无
+history: 无 (fresh)
+skills: 14 个
+global context: 有
+```
+
+### 坑
+
+1. `tools: inherit` 只支持 `~/.pi/agent/settings.json` 的 `subagents.agentOverrides.<name>.tools`; 写在 agent frontmatter 会被当成名为 `inherit` 的工具.
+2. 自定义 agent 的 `tools` 是严格 allowlist; 省略时子会话只有 `read/bash/edit/write`.
+3. 子会话要用 MCP 必须显式写 `mcp:exa` (或 `mcp:exa/tool`). 给 codemode 也拿不到: 子会话 `searchTools('exa')` 返回 0.
+4. 前台子会话不加载 ambient extensions, 没有 `vcc_recall`; 后台才有. 前台也无法解析动态虚拟模型 (如 `olm-dsv41f`), 需 pin 静态模型 id 或改用后台.
+5. `subagents.*` 设置写 `~/.pi/agent/settings.json`, 改完 `/reload`; `extensions/subagent/config.json` 只放插件自身配置 (如 `asyncWidget`), 不承载 `agentOverrides`.
+6. fork 有坑: fork 复制父会话 system prompt (含 `subagent` 工具声明), 但子会话实际注册的工具集来自 agent 解析; 模型按父声明调用 `subagent` 会报 `Tool subagent not found` 并判失败. 当前父会话暴露 subagent/codemode 时不要直接用 fork.
+
+文档索引: 包内 `docs/agents.md`、`docs/configuration.md`、`docs/tool-reference.md`; 本仓库即本文.
+
+Last updated: 2026-12-02
