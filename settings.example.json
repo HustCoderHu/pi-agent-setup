@@ -5,7 +5,7 @@
     "enabled": true
   },
   "enableSkillCommands": true,
-  "skills": ["E:/docs/github_repo/LLM/.claude/skills", "!paseo*", "!find-skills", "!database-migrations", "!api-design", "!python-pro", "!git-workflow", "!golang-testing", "!docker-patterns", "!django-patterns", "!python-patterns", "!golang-patterns", "!python-testing", "!backend-patterns"],
+  "skills": ["D:/docs/github_repo/LLM/.claude/skills", "!paseo*", "!find-skills", "!database-migrations", "!api-design", "!python-pro", "!git-workflow", "!golang-testing", "!docker-patterns", "!django-patterns", "!python-patterns", "!golang-patterns", "!python-testing", "!backend-patterns"],
   "showHardwareCursor": true,
   "autocompleteMaxVisible": 3,
   "terminal": {

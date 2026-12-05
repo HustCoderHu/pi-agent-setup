@@ -32,12 +32,14 @@
 **本机现状（2026-11-30）**：`.claude/skills` 32 个目录（30 个含 `SKILL.md`，`bin/` 无、`v2ex-fetch.md` 为单文件）。已用 `settings.json` 的 `skills` 参数直接指向该目录，pi 加载到 12 个（已排除 paseo* 及 12 个显式停用的 skill）、0 诊断，**不再依赖 `.agents/skills` 或拷贝**：
 
 ```json
-{ "skills": ["E:/docs/github_repo/LLM/.claude/skills", "!paseo*", "!find-skills", "!database-migrations", "!api-design", "!python-pro", "!git-workflow", "!golang-testing", "!docker-patterns", "!django-patterns", "!python-patterns", "!golang-patterns", "!python-testing", "!backend-patterns"] }
+{ "skills": ["<repo>/.claude/skills", "!paseo*", "!find-skills", "..."] }
 ```
+
+完整清单（含 12 个显式停用的 `!name`）以 `settings.example.json` 的 `skills` 键为准，本文不重复维护。
 
 `!paseo*` 按 skill 目录名匹配，彻底排除全部 paseo skill（同时命中显式 `.claude/skills/paseo*` 与 `~/.agents/skills/paseo*`）。注意：若写成 `!skills/paseo*`（带 `skills/` 前缀），只会命中 `~/.agents` 那份重复副本、不影响显式 `.claude` 根，paseo 仍会被加载。
 
-本机还额外用一组显式 `!name`（`!find-skills`、`!database-migrations`、`!api-design`、`!python-pro`、`!git-workflow`、`!golang-testing`、`!docker-patterns`、`!django-patterns`、`!python-patterns`、`!golang-patterns`、`!python-testing`、`!backend-patterns`）把 12 个 skill 从 pi 停用（磁盘保留，Claude Code 仍可用）。
+本机还用一组显式 `!name` 把 12 个 skill 从 pi 停用（磁盘保留，Claude Code 仍可用），具体名单见 `settings.example.json`。
 
 `v2ex-fetch.md` 是单文件 skill，目录扫描（只认 `SKILL.md`）扫不到，要另加文件路径。
 
@@ -82,9 +84,8 @@ pi **没有内置 subagent 工具**，但 `npm:pi-subagents` 的 agent 定义用
 ```bash
 pi install npm:pi-subagents
 
-# agent 定义
-mkdir -p ~/.pi/agent/agents
-cp .claude/agents/my-agents/my-ge.md ~/.pi/agent/agents/   # 改好 tools 名后
+# agent 定义: pi 1.7 user agent 落点是 ~/.agents (官方文档写的 ~/.pi/agent/agents 不是实际落点)
+# 先把 .claude/agents/my-agents/my-ge.md 改好 tools 名, 存进本仓库 subagents/agents/, 再按 deployment.md 建链接
 ```
 
 Windows 上还要设 `PI_SUBAGENTS_TEMP_ROOT` 指向常规盘，否则子 agent 可能跑成功但被判 failed（详见 [`subagent-setup.md`](subagent-setup.md) 第七节）。
@@ -106,7 +107,7 @@ Windows 上还要设 `PI_SUBAGENTS_TEMP_ROOT` 指向常规盘，否则子 agent 
 
 | Claude Code | Pi |
 |---|---|
-| `CLAUDE.md`（用户级/项目级） | pi 原生也识别 `CLAUDE.md`、`CLAUDE.MD`、`AGENTS.md`、`AGENTS.MD`；`AGENTS.override.md` 只覆盖同目录。**但不读 `~/.claude/CLAUDE.md`**，需在 `<agent-dir>/CLAUDE.md` 建符号链接指向它（本机已建），或拷一份 |
+| `CLAUDE.md`（用户级/项目级） | pi 原生也识别 `CLAUDE.md`、`CLAUDE.MD`、`AGENTS.md`、`AGENTS.MD`；`AGENTS.override.md` 只覆盖同目录。**但不读 `~/.claude/CLAUDE.md`**，需在 `<agent-dir>/AGENTS.md`（或 `CLAUDE.md`）建符号链接指向它（本机已建），无符号链接权限时才拷一份 |
 | `@import` 之类引用 | 直接写文件内容，或用 `claude-rules.ts` 扩展扫 `.claude/rules/` 并在系统提示里列出来 |
 | 全局追加规则 | `<agent-dir>/APPEND_SYSTEM.md`（追加到系统提示）、`SYSTEM.md`（整段替换） |
 | 项目专属 | `.pi/APPEND_SYSTEM.md`（需 project trust，优先级高于 agent dir） |
@@ -154,11 +155,11 @@ pi 的 `skills` / `prompts` / `extensions` 支持绝对路径与 `~`，可以直
 
 然后在会话里 `/reload`（新增 skill/prompt 生效；`settings.json` 本身改了要重启）。
 
-代价：Claude 专有 frontmatter（`hidden`、`model`、`allowed-tools`）会告警；插件 cache 里的深层 skill 不会被扫到；`.claude` 一改 pi 跟着变，两套配置互相牵制。**长期还是建议实拷到 `~/.pi/agent/{skills,prompts,agents}`。**
+代价：Claude 专有 frontmatter（`hidden`、`model`、`allowed-tools`）会告警；插件 cache 里的深层 skill 不会被扫到；`.claude` 一改 pi 跟着变，两套配置互相牵制。**长期就用符号链接或 settings 显式路径，不要实拷两份。**
 
 ## 9. 建议执行顺序
 
-1. 全局指令：`mklink <agent-dir>\CLAUDE.md %USERPROFILE%\.claude\CLAUDE.md`（或拷一份）
+1. 全局指令：把 `~/.claude/CLAUDE.md` 链接成 `<agent-dir>/AGENTS.md`，命令见 [`deployment.md`](deployment.md)
 2. skills：settings 加 `"skills": ["<repo>/.claude/skills"]`，重启后 `loadSkills` 应为 30、0 诊断
 3. `notify.ts` + `notify-popup.py` 进 `extensions/`
 4. `pi install npm:pi-subagents` + 迁 `my-ge.md`（先做工具名映射）

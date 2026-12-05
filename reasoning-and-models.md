@@ -264,13 +264,13 @@ pi --list-models zz-dsv41f
 | agent 目录 | `C:\Users\Admin\.pi\agent` —— **真实目录**（旧机器上是 junction，新机器不要照抄） |
 | 生效配置 | `defaultThinkingLevel: high`；`modelThinkingLevels` 仅 `local-cpa/zz-dsv41f: high`；未设 `enabledModels`（全部模型可轮换） |
 | 生效模型 | `local-cpa/zz-dsv41f`（1M 上下文） |
-| skills | 走 settings 的 `skills: ["E:/docs/github_repo/LLM/.claude/skills", "!paseo*", "!find-skills", "!database-migrations", "!api-design", "!python-pro", "!git-workflow", "!golang-testing", "!docker-patterns", "!django-patterns", "!python-patterns", "!golang-patterns", "!python-testing", "!backend-patterns"]`，12 个（排除 6 个 paseo* 及 12 个显式停用） |
-| 全局指令 | `~/.pi/agent/CLAUDE.md` 符号链接到 `~/.claude/CLAUDE.md` |
+| skills | 走 settings 的 `skills` 参数指向 `.claude/skills`（完整键与排除规则见 [`claude-code-to-pi-migration.md`](claude-code-to-pi-migration.md) 第 3 节），本机加载 12 个 |
+| 全局指令 | `~/.pi/agent/AGENTS.md` / `RTK.md` 符号链接到 `~/.claude/CLAUDE.md` / `RTK.md` |
 | 实测回显 | `LEVEL=high P=local-cpa M=zz-dsv41f` |
 
 移植时注意三点：
 
-1. **junction 不要照抄**。新机器上 `~/.pi/agent` 应是真实目录（`mkdir -p ~/.pi/agent`），否则会指向不存在的路径。
+1. **整目录 junction 不要照抄**。`~/.pi/agent` 应是真实目录（`mkdir -p ~/.pi/agent`）；只在单文件级别建符号链接（扩展、`CLAUDE.md`、自定义 agent），不要把整个 agent 目录指进仓库。
 2. **`ref-opg/deepseek-v4.1-flash` 已从网关下线**（`unknown provider for model`），旧配置里的这个默认模型照抄会踩「坑 2」静默退回 `medium`；现用 `zz-dsv41f`。
 3. `local-cpa` 依赖本机 `localhost:8317` 代理；代理不在时请求阶段才报错、不会自动回退。要换渠道先 `/login` 拿有效凭据，再把该模型排进 `enabledModels` 第一位。
 
@@ -285,6 +285,6 @@ pi --print --tools bash 'run: echo LEVEL=$PI_REASONING_LEVEL P=$PI_PROVIDER M=$P
 
 ## 12. 附录：多行 HUD（可选）
 
-如果想在底部看到 `think high`、绝对上下文 token、缓存命中、工具调用统计等，把本机 `<agent-dir>/extensions/claude-hud.ts` 一起复制到新机器同路径，重启 pi 即可自动发现；`/hud` 切换开/关。
+如果想在底部看到 `think high`、绝对上下文 token、缓存命中、工具调用统计等，把 `extensions/claude-hud.ts` 链接到 `<agent-dir>/extensions/`（映射与建链接方法见 [`deployment.md`](deployment.md)），重启 pi 即可自动发现；`/hud` 切换开/关。
 
 扩展目录也可用 `PI_CODING_AGENT_DIR` 重定位；扩展只依赖 `node:fs` / `node:path`，无需额外安装依赖。

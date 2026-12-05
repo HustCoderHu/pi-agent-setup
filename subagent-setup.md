@@ -2,7 +2,7 @@
 
 本机 `~/.pi/agent` 是 `D:/docs/github_repo/LLM/.pi/agent` 的链接, 两份是同一批文件. 本文记录 **2026-11-28** 在 Windows 上把 subagent 能力装好的完整过程, 含一次失败的自建尝试、最终选型依据, 以及一个只有 Windows 才会踩的 EISDIR 坑. pi coding agent **1.7.0**, 扩展 **pi-subagents 0.90.0**.
 
-2026-12-02 更新: 当前 `~/.pi/agent` 是 C: 下的真实目录, 仓库在 `E:/docs/github_repo/LLM`; 自定义 agent 与仓库符号链接见第十节.
+2026-12-02 更新: 仓库在 `D:/docs/github_repo/LLM`; `~/.pi` 是 `D:\docs\github_repo\LLM\.pi` 的 symlinkd, 所以 `~/.pi/agent` 就是在仓库里的那份; 插件配置 `extensions/subagent/config.json` 与自定义 agent 都是符号链接回本仓库, 见第十节.
 
 ## 一、结论
 
@@ -287,7 +287,7 @@ pi install npm:pi-subagents
 
 # 2) 可选配置: 已有 HUD footer 的话, 关掉 under-editor widget
 mkdir -p ~/.pi/agent/extensions/subagent
-cp subagents/config.json ~/.pi/agent/extensions/subagent/config.json
+# 再把 subagents/config.json 链接到上面的目录, 命令见 deployment.md
 ```
 
 Windows 上还要设 `PI_SUBAGENTS_TEMP_ROOT` 指向一个 `realpathSync.native` 能正常工作的盘(用上面第七节的 node 一行命令先验). 然后**关掉终端窗口重开**(环境变量只对新进程生效), 用 `echo $env:PI_SUBAGENTS_TEMP_ROOT` 确认能打出来, 再启 pi.
@@ -309,13 +309,9 @@ FleetView 和检视器是 TUI 组件, 只能在交互会话里肉眼确认: 重�
 
 ### 建链接
 
-```bash
-rm -f /c/Users/Admin/.agents/myge.md
-cmd //c mklink "C:\Users\Admin\.agents\myge.md" "E:\docs\github_repo\LLM\pi-agent-setup\subagents\agents\myge.md"
-```
+链路是 `subagents/agents/<name>.md` → `~/.agents/<name>.md`, 建链接的命令、权限要求与坑统一见 [`deployment.md`](deployment.md).
 
-- MSYS/Git Bash 下必须用 `cmd //c`; `cmd /c` 会被路径转换吃掉, 实际只启动一个空 cmd, 不会建链接.
-- 文件符号链接需要开发者模式或管理员权限, 与 README 里 CLAUDE.md 的做法一致.
+- 删旧文件再建: `mklink` 不会覆盖已存在的同名文件, 本机当初是 `rm -f ~/.agents/myge.md` 之后才建成功的.
 - 验证: `ls -la ~/.agents/myge.md` 应显示 `lrwxrwxrwx`, `readlink` 指回仓库; `subagent({ action: "get", agent: "myge" })` 能解析.
 
 ### myge 定义

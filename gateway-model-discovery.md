@@ -86,17 +86,7 @@ pi 没有环境变量开关。文档里唯一相关的能力是扩展的 `refres
 
 ### 4.1 放扩展
 
-```bash
-mkdir -p ~/.pi/agent/extensions
-cp extensions/gateway-discovery.ts ~/.pi/agent/extensions/gateway-discovery.ts
-```
-
-Windows PowerShell：
-
-```powershell
-New-Item -ItemType Directory -Force "$env:USERPROFILE\.pi\agent\extensions"
-Copy-Item extensions\gateway-discovery.ts "$env:USERPROFILE\.pi\agent\extensions\"
-```
+把 `extensions/gateway-discovery.ts` 链接到 `~/.pi/agent/extensions/`，不要拷贝（映射、权限、回滚见 [`deployment.md`](deployment.md)）。
 
 扩展行为：
 
@@ -118,7 +108,7 @@ Copy-Item extensions\gateway-discovery.ts "$env:USERPROFILE\.pi\agent\extensions
 ### 4.2 放 models.json
 
 ```bash
-cp models.example.json ~/.pi/agent/models.json
+cp models.example.json ~/.pi/agent/models.json   # 模板: 必须拷一份再改, 不要 link
 ```
 
 里面是 provider `local-cpa` 的定义 + 16 条 `modelOverrides`（`zz-dsv41f` + 8 个 amdev + 2 个 zhizitech + 5 个 nvidia），只保留网关 `/v1/models` 不返回的 `contextWindow` / `maxTokens`。reasoning、`thinkingLevelMap`、`compat.forceAdaptiveThinking` 和图片能力全部由扩展默认给出，个别例外写进扩展的否定清单（`PI_CPA_NON_REASONING` / `PI_CPA_TEXT_ONLY`），不再逐模型写进 `models.json`。只改 `baseUrl` / `apiKey` 就能用；没用到的模型可以整条删。

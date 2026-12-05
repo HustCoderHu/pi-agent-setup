@@ -333,7 +333,7 @@ sqlite3 -header -column wpn/wpndatabase.db \
 ## 十、换机器清单
 
 1. 装 Python 3(只要标准库, 不需要 Tk): `python -c "import ctypes; print('ok')"`
-2. `cp extensions/notify.ts extensions/notify-popup.py ~/.pi/agent/extensions/`
+2. 把 `extensions/notify.ts`、`extensions/notify-popup.py` 链接到 `~/.pi/agent/extensions/`（映射与建链接见 [`deployment.md`](deployment.md)）
 3. 拷 `.claude/settings.json` 里第四节那 4 条 hook(按需换成 popup 写法, 并改 `<user>`)
 4. 按第七节验一遍, pi 侧 `/reload`
 5. 想静音就把 `PI_NOTIFY_SOUND=0` 写进用户环境变量; 想恢复 `Pi` 固定标题用 `PI_NOTIFY_TITLE=given`
