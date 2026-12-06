@@ -314,57 +314,65 @@ FleetView 和检视器是 TUI 组件, 只能在交互会话里肉眼确认: 重�
 - 删旧文件再建: `mklink` 不会覆盖已存在的同名文件, 本机当初是 `rm -f ~/.agents/myge.md` 之后才建成功的.
 - 验证: `ls -la ~/.agents/myge.md` 应显示 `lrwxrwxrwx`, `readlink` 指回仓库; `subagent({ action: "get", agent: "myge" })` 能解析.
 
-### myge 定义
+### myge
 
-仓库文件 `subagents/agents/myge.md`:
-
-```yaml
----
-name: myge
-description: 独立执行的通用子代理: 不继承父会话对话上下文, 禁止再创建子代理, 其余能力保留
-tools: read, bash, edit, write, grep, find, ls, vcc_recall, codemode, mcp:exa
-excludeTools: subagent, subagents_enable, subagent_supervisor
-systemPromptMode: append
-inheritProjectContext: true
-inheritGlobalContext: true
-inheritSkills: true
-defaultContext: fresh
-async: true
----
-
-你是一个独立执行的通用子代理. 只处理交给你的任务, 不要假设存在父会话的对话历史. 禁止再创建或委派子代理; 需要更多上下文时自行用工具读取. 最终回答保持简洁, 说明关键文件, 决策和遗留风险.
-```
-
-字段说明:
-
-- `defaultContext: fresh`: 不继承父会话对话上下文.
-- `tools` 用显式 allowlist: `tools: inherit` 拿不到 codemode 和 MCP, 且 `grep/find/ls` 不在子会话默认工具集里.
-- `excludeTools` 去掉 `subagent / subagents_enable / subagent_supervisor`, 禁止再创建 agent; allowlist 本来不含它们, 属于双保险.
-- `async: true`: `vcc_recall` 等 ambient 扩展工具只在后台子会话加载; 前台会因 provider 缺失直接失败.
-- `inheritGlobalContext: true` 必须配合 `inheritProjectContext: true` 才生效.
-- `inheritSkills: true`: 注入 skill 目录 (name/description/location), 不内联全文.
-
-### 实测 (子会话 session.jsonl)
-
-```text
-sections: preamble, tools, rules, docs, addendum, project_context, skills, cwd, mcp_servers
-tools: read, bash, edit, write, grep, find, ls, vcc_recall, codemode, contact_supervisor,
-       mcp__exa__web_search_exa, mcp__exa__web_fetch_exa, mcp__exa__agent_run, mcp__exa__agent_run_status
-subagent: 无
-history: 无 (fresh)
-skills: 14 个
-global context: 有
-```
+`myge` 的 frontmatter, 字段意图, 触发方式, skill / MCP / 扩展的能力边界, 以及扩展或 MCP 变动时的维护矩阵, 单一真源在 [`myge-agent.md`](myge-agent.md). 本节只保留通用的自定义 agent 机制与坑.
 
 ### 坑
 
 1. `tools: inherit` 只支持 `~/.pi/agent/settings.json` 的 `subagents.agentOverrides.<name>.tools`; 写在 agent frontmatter 会被当成名为 `inherit` 的工具.
 2. 自定义 agent 的 `tools` 是严格 allowlist; 省略时子会话只有 `read/bash/edit/write`.
 3. 子会话要用 MCP 必须显式写 `mcp:exa` (或 `mcp:exa/tool`). 给 codemode 也拿不到: 子会话 `searchTools('exa')` 返回 0.
-4. 前台子会话不加载 ambient extensions, 没有 `vcc_recall`; 后台才有. 前台也无法解析动态虚拟模型 (如 `olm-dsv41f`), 需 pin 静态模型 id 或改用后台.
+4. 前台子会话不加载 ambient extensions, 后台才有; 因此依赖 ambient 提供的 MCP 工具的 agent 只能后台跑. 前台也无法解析动态虚拟模型 (如 `olm-dsv41f`), 需 pin 静态模型 id 或改用后台.
 5. `subagents.*` 设置写 `~/.pi/agent/settings.json`, 改完 `/reload`; `extensions/subagent/config.json` 只放插件自身配置 (如 `asyncWidget`), 不承载 `agentOverrides`.
 6. fork 有坑: fork 复制父会话 system prompt (含 `subagent` 工具声明), 但子会话实际注册的工具集来自 agent 解析; 模型按父声明调用 `subagent` 会报 `Tool subagent not found` 并判失败. 当前父会话暴露 subagent/codemode 时不要直接用 fork.
 
+## 十一、开发态: 改用本地 pi-subagents 源码
+
+默认装的是 `npm:pi-subagents` 发布版. 要改它的行为 (例如加 `options.inputFiles`) 就让 pi 直接读本地 clone, 不再走 npm 包.
+
+### 与本仓 `deployment.md` 规则的关系
+
+`settings.json` 是模板拷贝件 (`deployment.md:8`), 不是符号链接, 改它不会污染仓库里的 `settings.example.json`. 因此本地 clone 路径写进本机 `settings.json` 是允许的, 但**不要写回模板** — clone 路径是机器相关的.
+
+### 步骤
+
+```bash
+# 1) 装依赖: 仓库版 pi.extensions 指 ./index.ts (源码), 靠 pi 用 jiti 现场转译
+cd D:/docs/github_repo/pi-subagents && npm install
+
+# 2) 改本机 ~/.pi/agent/settings.json 的 packages, 用绝对路径替换 npm:pi-subagents
+#    ["D:/docs/github_repo/pi-subagents", "npm:billion-context"]
+
+# 3) 重启 pi (不是 /reload: 包对账在启动时做)
+```
+
+未发布版本可能只碰 `index.ts` 就能验: `node --experimental-strip-types --test test/unit/*.test.ts` 与 `npm run typecheck` 都不依赖 pi 本体.
+
+### 必须知道的差异
+
+| | 发布版 | 本地 clone |
+|---|---|---|
+| `pi.extensions` | `./bundle/index.js` (依赖已打平) | `./index.ts` (源码, 需 `node_modules`) |
+| 启动开销 | 直接执行 bundle | jiti 转译 `index.ts` + 351 个 `.ts`, 慢几百 ms |
+| 升级 | `pi update --extensions` 自动 | 手动 `git pull` + `npm install` |
+| 子会话 runner | 包内自带 | 用仓库根的 `runner-*.mjs`, 仓库改名或挪走会导致后台子会话启动失败 |
+
+### 坑
+
+1. **两份会打架**: `npm:pi-subagents` 必须从 `packages` 去掉, 否则同名 `subagent` 工具注册两次.
+2. **没有 `node_modules` 就加载失败**: `@js-temporal/polyfill`、`acorn`、`jiti`、`undici`、`yaml` 五者是运行依赖, 不在 bundle 内联.
+3. **clone 比发布版新**: 本机 clone 当前 HEAD 领先已发布 tag 几十个 commit. 调试时先确认问题不是未发布提交引入的.
+4. **`pi update --extensions` 不再管它**: 本地路径不复制不拉取, 长期不跟就积累冲突.
+
+### 回退
+
+把 `packages` 里的绝对路径换回 `"npm:pi-subagents"`, 重启 pi, 即回到发布版; 本机 clone 与改动保留在原地, 不丢.
+
+### 上游同步策略
+
+补丁优先做成**新增可选字段** (如 `inputFiles`), 不改既有字段语义 (如 `reads`). 原因: 既有字段的语义已被上游明确决策过 (skill/reads 注入都是 retrieval-led), 改语义的补丁在 rebase 时冲突面大且会被 review 挡回; 新增字段冲突面小, 也留着推回上游的可能.
+
 文档索引: 包内 `docs/agents.md`、`docs/configuration.md`、`docs/tool-reference.md`; 本仓库即本文.
 
-Last updated: 2026-12-02
+Last updated: 2026-12-06

@@ -1,7 +1,7 @@
 ---
 name: myge
 description: 独立执行的通用子代理: 不继承父会话对话上下文, 禁止再创建子代理, 其余能力保留
-tools: read, bash, edit, write, grep, find, ls, vcc_recall, codemode, mcp:exa
+tools: read, bash, edit, write, grep, find, ls, codemode, mcp:exa
 excludeTools: subagent, subagents_enable, subagent_supervisor
 systemPromptMode: append
 inheritProjectContext: true
