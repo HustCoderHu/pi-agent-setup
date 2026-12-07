@@ -11,6 +11,7 @@
 | [`deployment.md`](deployment.md) | **先读这个**：主机目录映射、link / copy 判定、建链接与回滚、端到端部署步骤 |
 | [`reasoning-and-models.md`](reasoning-and-models.md) | 思考强度、provider / model、优先级、静默失效的坑、验证 |
 | [`claude-code-to-pi-migration.md`](claude-code-to-pi-migration.md) | 从 Claude Code 迁移 skills / prompts / agents / MCP / hooks 的对照清单 |
+| [`mcp-oauth-windows.md`](mcp-oauth-windows.md) | Windows 上 MCP OAuth 登录失败：chrlauncher 把授权 URL 截断到 385 字符，用 DCR 短 client_id 修复 |
 | [`subagent-setup.md`](subagent-setup.md) | pi-subagents 选型与落地：内置 agent、FleetView、Z: 盘 EISDIR 坑、开发态改用本地源码 |
 | [`myge-agent.md`](myge-agent.md) | 自定义 agent `myge`：触发方式、skill / MCP / 扩展能力边界、变动维护矩阵 |
 | [`desktop-notify-setup.md`](desktop-notify-setup.md) | 桌面通知弹窗：为何放弃 Windows toast、实现与样式、四类验证 |

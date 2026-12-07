@@ -100,7 +100,7 @@ Windows 上还要设 `PI_SUBAGENTS_TEMP_ROOT` 指向常规盘，否则子 agent 
 
 差异点：
 - **不支持 sse**（`type: "sse"` 会被拒），`type` 只能是 `stdio` / `http` / `streamable-http`
-- OAuth 服务用 `pi mcp add --url ...` 或会话内 `/mcp` 登录，别手写 token
+- OAuth 服务用 `pi mcp add --url ...` 或会话内 `/mcp` 登录，别手写 token；Windows 上登录失败、URL 被系统默认处理器截断时见 [`mcp-oauth-windows.md`](mcp-oauth-windows.md)
 - 支持 `enabled: false`、`exposure` / `toolExposure`、`timeout`、`description`（进系统提示 + tool search 排序）
 
 ## 5. 上下文文件 / 规则
