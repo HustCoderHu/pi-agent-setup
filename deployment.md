@@ -13,6 +13,8 @@
 | `extensions/notify.ts` | `~/.pi/agent/extensions/notify.ts` | **symlink** |
 | `extensions/notify-popup.py` | `~/.pi/agent/extensions/notify-popup.py` | **symlink** |
 | `extensions/gateway-discovery.ts` | `~/.pi/agent/extensions/gateway-discovery.ts` | **symlink** |
+| `extensions/clear-editor.ts` | `~/.pi/agent/extensions/clear-editor.ts` | **symlink** |
+| `keybindings.json` | `~/.pi/agent/keybindings.json` | **symlink** |
 | `subagents/config.json` | `~/.pi/agent/extensions/subagent/config.json` | **symlink** |
 | `subagents/agents/<name>.md` | `~/.agents/<name>.md` | **symlink** |
 | `scripts/*.mjs` | 不部署，就地运行 | - |
@@ -68,5 +70,6 @@ cmd //c mklink "C:\Users\<你>\.pi\agent\AGENTS.md" "C:\Users\<你>\.claude\CLAU
 | subagent | [`subagent-setup.md`](subagent-setup.md) 第八、十节 |
 | 网关模型自动发现 | [`gateway-model-discovery.md`](gateway-model-discovery.md) 第 4 节 |
 | 上下文压缩层 | [`billion-context-setup.md`](billion-context-setup.md) |
+| 清空输入框键位 | [`keybindings.md`](keybindings.md) |
 
 验证配置是否真的生效（不看界面）：命令与期望输出见 [`reasoning-and-models.md`](reasoning-and-models.md) 第 11 节。

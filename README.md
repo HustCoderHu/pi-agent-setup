@@ -18,13 +18,15 @@
 | [`gateway-model-discovery.md`](gateway-model-discovery.md) | 网关模型自动发现扩展：`refreshModels`、`modelOverrides` 坑、`thinkingLevelMap` |
 | [`billion-context-setup.md`](billion-context-setup.md) | 上下文压缩层 `billion-context`：三档提示词、五档触发、压缩对前缀缓存的代价 |
 | [`session-prune.md`](session-prune.md) | 会话文件死分叉清理脚本的用法与上游 issue |
+| [`keybindings.md`](keybindings.md) | 清空输入框改为 `alt+c` 单键单行为，去掉内置 `ctrl+c` 连按退出 |
 
 | 资产 | 说明 |
 |---|---|
 | `settings.example.json` | 在用 `settings.json` 的样例（`skills` 指向本仓 `.claude/skills`，换机器改路径） |
 | `models.example.json` | `local-cpa` provider + `modelOverrides` 样例 |
 | `billion-context.example.json` | `bili` 配置样例 |
-| `extensions/` | `claude-hud.ts`（多行 footer + Claude 式流式状态行）、`notify.ts` + `notify-popup.py`（置顶弹窗）、`gateway-discovery.ts`（网关模型发现） |
+| `extensions/` | `claude-hud.ts`（多行 footer + Claude 式流式状态行）、`notify.ts` + `notify-popup.py`（置顶弹窗）、`gateway-discovery.ts`（网关模型发现）、`clear-editor.ts`（`alt+c` 清空输入框） |
+| `keybindings.json` | 键位覆盖（禁用内置 `app.clear` 的连按退出） |
 | `subagents/` | `config.json`（pi-subagents 配置）+ `agents/<name>.md`（自定义 agent） |
 | `scripts/` | `probe-gateway-models.mjs`（探测网关模型能力）、`pi-session-prune.mjs`（清死分叉） |
 
