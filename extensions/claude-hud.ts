@@ -8,6 +8,7 @@
  *   Tokens 4.4M (in: 396k, out: 61k, cache: 3.9M)
  *
  * /hud toggles between this footer and the built-in one.
+ * 流式期间 footer 上方的 loader 行显示 Claude 式状态: "Meandering… (3m 41s · ↓ 13.1k tokens)".
  */
 
 import { existsSync } from "node:fs";
@@ -17,6 +18,21 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 const BAR_CELLS = 10;
 const REFRESH_MS = 15_000;
 const RATE_SAMPLES = 8;
+const WORKING_TICK_MS = 1_000;
+const WORKING_ROTATE_TICKS = 10;
+
+/** Claude Code 风格的流式loader动词, 每 10 秒换一个. */
+const WORKING_VERBS = [
+	"Accomplishing", "Actioning", "Baking", "Booping", "Brewing", "Calculating", "Channelling",
+	"Churning", "Cluething", "Cocooning", "Concocting", "Cooking", "Crafting", "Creating",
+	"Crunching", "Deciphering", "Deliberating", "Determining", "Doing", "Effecting", "Finagling",
+	"Forming", "Generating", "Germinating", "Hatching", "Herding", "Honking", "Hustling",
+	"Ideating", "Inferring", "Manifesting", "Marinating", "Meandering", "Moseying", "Mulling",
+	"Mustering", "Noodling", "Percolating", "Pondering", "Processing", "Puttering", "Reticulating",
+	"Ruminating", "Schmoozing", "Shucking", "Simmering", "Smooshing", "Spelunking", "Spinning",
+	"Sprouting", "Synthesizing", "Thinking", "Tinkering", "Transmuting", "Vibing", "Wandering",
+	"Whirring", "Wizarding", "Working", "Zesting",
+] as const;
 
 type Part = readonly [text: string, color?: string];
 type Theme = { fg(color: string, text: string): string };
@@ -53,6 +69,28 @@ function duration(ms: number): string {
 	const hours = Math.floor(minutes / 60);
 	if (hours < 24) return minutes % 60 ? `${hours}h ${minutes % 60}m` : `${hours}h`;
 	return `${Math.floor(hours / 24)}d ${hours % 24}h`;
+}
+
+/** Claude 风格时长: 12s / 3m 41s / 1h 2m. */
+function elapsedLabel(ms: number): string {
+	const total = Math.max(0, Math.floor(ms / 1_000));
+	const hours = Math.floor(total / 3_600);
+	const minutes = Math.floor((total % 3_600) / 60);
+	const seconds = total % 60;
+	if (hours > 0) return minutes ? `${hours}h ${minutes}m` : `${hours}h`;
+	if (minutes > 0) return seconds ? `${minutes}m ${seconds}s` : `${minutes}m`;
+	return `${seconds}s`;
+}
+
+function pickVerb(): string {
+	return WORKING_VERBS[Math.floor(Math.random() * WORKING_VERBS.length)]!;
+}
+
+/** 粗略估算流式输出 token: ASCII 约 4 字符/token, 非 ASCII 约 1 字符/token. */
+function approxTokens(text: string): number {
+	let n = 0;
+	for (const ch of text) n += ch.charCodeAt(0) < 128 ? 0.25 : 1;
+	return n;
 }
 
 function money(value: number): string {
@@ -116,6 +154,15 @@ export default function (pi: ExtensionAPI) {
 	const rates: number[] = [];
 	let cachedKey = "";
 	let cachedStats: Stats | undefined;
+
+	// Claude 式流式状态行: 在 agent 运行期间每秒刷新一次
+	let workingTimer: ReturnType<typeof setInterval> | undefined;
+	let workingCtx: ExtensionContext | undefined;
+	let workingStart = 0;
+	let workingVerb = "Working";
+	let workingTick = 0;
+	let workingLive = 0;
+	let workingChars = 0;
 
 	function throughput(): number | undefined {
 		if (rates.length === 0) return undefined;
@@ -292,6 +339,56 @@ export default function (pi: ExtensionAPI) {
 		return row(width, parts, [], theme);
 	}
 
+	function workingText(): string {
+		const tail = workingLive > 0 ? ` · ↓ ${tokens(workingLive)} tokens` : "";
+		return `${workingVerb}… (${elapsedLabel(Date.now() - workingStart)}${tail})`;
+	}
+
+	function pushWorking(ctx: ExtensionContext): void {
+		if (!enabled) return;
+		try {
+			ctx.ui.setWorkingMessage(workingText());
+		} catch {
+			// ctx stale after session replacement
+			stopWorking(false);
+		}
+	}
+
+	function startWorking(ctx: ExtensionContext): void {
+		stopWorking(false);
+		workingCtx = ctx;
+		workingStart = Date.now();
+		workingVerb = pickVerb();
+		workingTick = 0;
+		workingLive = 0;
+		workingChars = 0;
+		pushWorking(ctx);
+		workingTimer = setInterval(() => {
+			workingTick += 1;
+			if (workingTick % WORKING_ROTATE_TICKS === 0) workingVerb = pickVerb();
+			if (workingCtx) pushWorking(workingCtx);
+		}, WORKING_TICK_MS);
+	}
+
+	function stopWorking(clear: boolean): void {
+		if (workingTimer) {
+			clearInterval(workingTimer);
+			workingTimer = undefined;
+		}
+		const ctx = workingCtx;
+		workingCtx = undefined;
+		workingStart = 0;
+		workingLive = 0;
+		workingChars = 0;
+		if (clear && ctx) {
+			try {
+				ctx.ui.setWorkingMessage(undefined);
+			} catch {
+				// ctx stale, nothing to restore on
+			}
+		}
+	}
+
 	function install(ctx: ExtensionContext): void {
 		ctx.ui.setFooter((tui, themeArg, footerData) => {
 			const theme = themeArg as unknown as Theme;
@@ -328,25 +425,59 @@ export default function (pi: ExtensionAPI) {
 	}
 
 	pi.on("message_start", (event) => {
-		if (event.message.role === "assistant") streamingSince = Date.now();
+		if (event.message.role === "assistant") {
+			// 每次请求重新计时、重新计数, 不跨 tool 轮次累加
+			streamingSince = Date.now();
+			workingStart = Date.now();
+			workingLive = 0;
+			workingChars = 0;
+		}
+	});
+
+	pi.on("message_update", (event) => {
+		const message = event.message as { role: string; usage?: { output: number } };
+		if (message.role !== "assistant") return;
+		const delta = event.assistantMessageEvent;
+		if (delta.type === "text_delta" || delta.type === "thinking_delta" || delta.type === "toolcall_delta") {
+			workingChars += approxTokens(delta.delta);
+		}
+		// provider 不一定会流式报 usage, 估算值作为下限保证数字会动
+		workingLive = Math.max(message.usage?.output ?? 0, Math.round(workingChars));
 	});
 
 	pi.on("message_end", (event) => {
 		const message = event.message as { role: string; usage?: { output: number } };
-		if (message.role === "assistant" && streamingSince && message.usage) {
-			const seconds = (Date.now() - streamingSince) / 1_000;
-			if (seconds > 0.2 && message.usage.output > 0) {
-				rates.push(message.usage.output / seconds);
-				if (rates.length > RATE_SAMPLES) rates.shift();
+		if (message.role === "assistant" && message.usage) {
+			// 以 provider 最终上报值为准; 未上报则保留流式估算值
+			if (message.usage.output > 0) workingLive = message.usage.output;
+			if (streamingSince) {
+				const seconds = (Date.now() - streamingSince) / 1_000;
+				if (seconds > 0.2 && message.usage.output > 0) {
+					rates.push(message.usage.output / seconds);
+					if (rates.length > RATE_SAMPLES) rates.shift();
+				}
 			}
 		}
 		streamingSince = undefined;
+	});
+
+	pi.on("agent_start", (_event, ctx) => {
+		startWorking(ctx);
+	});
+
+	pi.on("agent_end", () => {
+		stopWorking(true);
+	});
+
+	pi.on("session_shutdown", () => {
+		stopWorking(false);
 	});
 
 	pi.on("session_start", (_event, ctx) => {
 		cachedKey = "";
 		cachedStats = undefined;
 		rates.length = 0;
+		stopWorking(true);
 		if (enabled) install(ctx);
 	});
 
@@ -355,7 +486,10 @@ export default function (pi: ExtensionAPI) {
 		handler: async (_args, ctx) => {
 			enabled = !enabled;
 			if (enabled) install(ctx);
-			else ctx.ui.setFooter(undefined);
+			else {
+				ctx.ui.setFooter(undefined);
+				stopWorking(true);
+			}
 			ctx.ui.notify(enabled ? "HUD footer enabled" : "Built-in footer restored", "info");
 		},
 	});

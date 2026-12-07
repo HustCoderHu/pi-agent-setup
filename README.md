@@ -23,7 +23,7 @@
 | `settings.example.json` | 在用 `settings.json` 的样例（`skills` 指向本仓 `.claude/skills`，换机器改路径） |
 | `models.example.json` | `local-cpa` provider + `modelOverrides` 样例 |
 | `billion-context.example.json` | `bili` 配置样例 |
-| `extensions/` | `claude-hud.ts`（多行 footer）、`notify.ts` + `notify-popup.py`（置顶弹窗）、`gateway-discovery.ts`（网关模型发现） |
+| `extensions/` | `claude-hud.ts`（多行 footer + Claude 式流式状态行）、`notify.ts` + `notify-popup.py`（置顶弹窗）、`gateway-discovery.ts`（网关模型发现） |
 | `subagents/` | `config.json`（pi-subagents 配置）+ `agents/<name>.md`（自定义 agent） |
 | `scripts/` | `probe-gateway-models.mjs`（探测网关模型能力）、`pi-session-prune.mjs`（清死分叉） |
 
