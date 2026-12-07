@@ -1,8 +1,8 @@
 # pi subagent 落地记录（npm:pi-subagents）
 
-本机 `~/.pi/agent` 是 `D:/docs/github_repo/LLM/.pi/agent` 的链接, 两份是同一批文件. 本文记录 **2026-11-28** 在 Windows 上把 subagent 能力装好的完整过程, 含一次失败的自建尝试、最终选型依据, 以及一个只有 Windows 才会踩的 EISDIR 坑. pi coding agent **1.7.0**, 扩展 **pi-subagents 0.90.0**.
+本机 `~/.pi/agent` 是 `<LLM 仓库>/.pi/agent` 的链接, 两份是同一批文件. 本文记录 **2026-11-28** 在 Windows 上把 subagent 能力装好的完整过程, 含一次失败的自建尝试、最终选型依据, 以及一个只有 Windows 才会踩的 EISDIR 坑. pi coding agent **1.7.0**, 扩展 **pi-subagents 0.90.0**.
 
-2026-12-02 更新: 仓库在 `D:/docs/github_repo/LLM`; `~/.pi` 是 `D:\docs\github_repo\LLM\.pi` 的 symlinkd, 所以 `~/.pi/agent` 就是在仓库里的那份; 插件配置 `extensions/subagent/config.json` 与自定义 agent 都是符号链接回本仓库, 见第十节.
+2026-12-02 更新: 仓库检出位置随主机不同 (盘符和父目录都不定), 本文用 `<LLM 仓库>` 表示仓库根目录; `~/.pi` 是 `<LLM 仓库>/.pi` 的 symlinkd, 所以 `~/.pi/agent` 就是在仓库里的那份; 插件配置 `extensions/subagent/config.json` 与自定义 agent 都是符号链接回本仓库, 见第十节.
 
 ## 一、结论
 
@@ -59,7 +59,7 @@ pi install npm:pi-subagents
 ### 必须设的环境变量(Windows 特有, 见第七节)
 
 ```
-PI_SUBAGENTS_TEMP_ROOT=D:\sys_temp
+PI_SUBAGENTS_TEMP_ROOT=<常规盘>:\sys_temp
 ```
 
 用户级环境变量, `setx` 或 `[Environment]::SetEnvironmentVariable(...,'User')`. 不设的话, 在 TEMP 指向非常规盘的机器上子 agent 会跑成功但被判 failed.
@@ -112,7 +112,7 @@ PI_SUBAGENTS_TEMP_ROOT=D:\sys_temp
 | `oracle` | 行动前的第二意见, 挑假设、找漂移, 不改文件(`advisor` 是同一角色的 Claude Code 兼容名) |
 | `delegate` | 轻量通用委派, 行为接近父会话 |
 
-自定义 agent 放 `.pi/agents/<name>.md`(项目)或 `C:\Users\Admin\.agents\`(全局; pi 1.7 `create` 实测落点, 文档写的 `~/.pi/agent/agents/` 在本机不是落点, 详见第十节), YAML frontmatter 支持 `model:` / `thinking:` / `tools:` / `max_turns:` / `color:` 等. 模型名支持模糊写法(`"haiku"`), 解析不到就继承父会话模型, 不会像官方示例那样因为写死 `claude-sonnet-4-5` 直接崩.
+自定义 agent 放 `.pi/agents/<name>.md`(项目)或 `%USERPROFILE%\.agents\`(全局; pi 1.7 `create` 实测落点, 文档写的 `~/.pi/agent/agents/` 不是落点, 详见第十节), YAML frontmatter 支持 `model:` / `thinking:` / `tools:` / `max_turns:` / `color:` 等. 模型名支持模糊写法(`"haiku"`), 解析不到就继承父会话模型, 不会像官方示例那样因为写死 `claude-sonnet-4-5` 直接崩.
 
 ## 六、怎么看运行中 / 怎么介入
 
@@ -132,7 +132,9 @@ PI_SUBAGENTS_TEMP_ROOT=D:\sys_temp
 
 **全屏 vs regular**: 本机因为 conhost 崩溃改成了 `tuiMode: "regular"`. 官方文档明说 regular 模式下终端接管鼠标滚动, FleetView 的"点行打开""滚轮滚动"不保证可用, 只能用键盘. 想要鼠标就得回 fullscreen.
 
-## 七、坑: Z: 盘上的 EISDIR(重要)
+## 七、坑: TEMP 盘上的 EISDIR(重要)
+
+盘符不是重点: 本节用当时的 `Z:` 举例, `<常规盘>` 指 `realpathSync.native` 能正常工作的盘. 各主机盘符不同, 以实际为准.
 
 ### 症状
 
@@ -168,22 +170,22 @@ Marked run failed by stale-run reconciliation.
 const absolute = path.join(fs.realpathSync.native(path.dirname(requested)), path.basename(requested));
 ```
 
-`fs.realpathSync.native()` **在本机的 `Z:` 盘上对目录直接抛 EISDIR**, 而普通 `fs.realpathSync()` 正常. 最小复现:
+`fs.realpathSync.native()` **在本机用作 TEMP 的盘上对目录直接抛 EISDIR** (当时的盘符是 `Z:`, 各主机不同), 而普通 `fs.realpathSync()` 正常. 最小复现:
 
 ```bash
 node -e "
 const fs=require('fs');
-const p='Z:/Temp';
+const p=process.env.TEMP;   // 换成你机器上实际存在的目录
 try { console.log('native:', fs.realpathSync.native(p)); } catch(e) { console.log('native:', e.code); }
 try { console.log('js:', fs.realpathSync(p)); } catch(e) { console.log('js:', e.code); }
 "
 # native: EISDIR
-# js: Z:\Temp
+# js: <TEMP 实际路径>
 ```
 
 注意要用一个**确实存在**的目录做靶子: 不存在的路径两边都是 `ENOENT`, 复现不出来.
 
-本机 `TEMP`(Machine 级)是 `Z:\Temp`. `Z:` 是一个 RAM 盘, 格式化成了 NTFS:
+本机 TEMP(Machine 级)是 `Z:\Temp` (`Z:` 只是当时的盘符, 换机器以实际为准). `Z:` 是一个 RAM 盘, 格式化成了 NTFS:
 
 ```powershell
 Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='Z:'" | Format-List DeviceID,FileSystem,VolumeName,DriveType
@@ -200,7 +202,7 @@ fsutil volume diskfree Z:
 不碰包代码, 把 pi-subagents 的临时根目录挪到常规盘. `src/shared/types.js:107` 读这个环境变量:
 
 ```
-PI_SUBAGENTS_TEMP_ROOT=D:\sys_temp
+PI_SUBAGENTS_TEMP_ROOT=<常规盘>:\sys_temp
 ```
 
 它决定 `TEMP_ROOT_DIR`, 进而决定 `async-subagent-results` / `async-subagent-runs` / `artifacts` / `chain-runs` 四个目录的位置.
@@ -210,7 +212,7 @@ PI_SUBAGENTS_TEMP_ROOT=D:\sys_temp
 修完重跑同一类任务, 结果正确, 且:
 
 ```
-D:\sys_temp\
+<常规盘>:\sys_temp\
 ├── async-subagent-runs/<runId>/status.json        "state": "complete"
 ├── async-subagent-results/
 │   ├── output-archives/<runId>.json               存在
@@ -226,9 +228,9 @@ D:\sys_temp\
 | 路径 | 结果 |
 |---|---|
 | 前台 `async: false` | 通过, 结果正常发布 |
-| 后台 `--bg` / `async: true` | 通过, run 目录落在 `D:\sys_temp\async-subagent-runs\<runId>` |
+| 后台 `--bg` / `async: true` | 通过, run 目录落在 `<常规盘>:\sys_temp\async-subagent-runs\<runId>` |
 
-后台那次额外让子 agent 回读了环境变量, 确认: runner 内 `os.tmpdir()` 仍是 `Z:\Temp`, 而 `PI_SUBAGENTS_TEMP_ROOT` 已继承为 `D:\sys_temp`. 这说明 temp root 解析确实绕开了 `os.tmpdir()`, 不是"碰巧没炸".
+后台那次额外让子 agent 回读了环境变量, 确认: runner 内 `os.tmpdir()` 仍是 `<TEMP 盘>:\Temp`, 而 `PI_SUBAGENTS_TEMP_ROOT` 已继承为 `<常规盘>:\sys_temp`. 这说明 temp root 解析确实绕开了 `os.tmpdir()`, 不是"碰巧没炸".
 
 注意: 环境变量是**进程启动时**读取的, `setx` 之后必须重启 pi 才生效.
 
@@ -255,7 +257,7 @@ rg -l "pi-subagents-user-<user>" ~/.pi/agent/missions
 rg -l "<missionId>" ~/.pi/agent/missions/index
 
 # 3) 删旧 temp root
-rm -rf "Z:/Temp/pi-subagents-user-<user>"
+rm -rf "$TEMP/pi-subagents-user-<user>"
 ```
 
 验完标准: 重新启动 pi, stderr 里 `warn|EISDIR|acknowledge` 一条都没有.
@@ -265,7 +267,7 @@ rm -rf "Z:/Temp/pi-subagents-user-<user>"
 `setx` / `[Environment]::SetEnvironmentVariable(...,'User')` 只改注册表, **正在运行的 shell 及它派生的进程仍带旧环境**. 判断方法:
 
 ```powershell
-[Environment]::GetEnvironmentVariable('PI_SUBAGENTS_TEMP_ROOT','User')   # D:\sys_temp   <- 注册表已改
+[Environment]::GetEnvironmentVariable('PI_SUBAGENTS_TEMP_ROOT','User')   # <常规盘>:\sys_temp   <- 注册表已改
 $env:PI_SUBAGENTS_TEMP_ROOT                                             # 空             <- 当前窗口没生效
 ```
 
@@ -275,8 +277,8 @@ $env:PI_SUBAGENTS_TEMP_ROOT                                             # 空   
 
 ### 副作用与遗留
 
-- `D:\sys_temp` 现在混进了 pi-subagents 的 5 个目录, 和系统 `.tmp`、`.net/` 等挤在一起. 想隔离就改成 `D:\sys_temp\pi-subagents`
-- 修复前的废料曾留在 `Z:\Temp\pi-subagents-user-<user>`, 后来已被清掉, 现在不存在, 不用处理
+- `<常规盘>:\sys_temp` 现在混进了 pi-subagents 的 5 个目录, 和系统 `.tmp`、`.net/` 等挤在一起. 想隔离就改成 `<常规盘>:\sys_temp\pi-subagents`
+- 修复前的废料曾留在 `<TEMP 盘>:\Temp\pi-subagents-user-<user>`, 后来已被清掉, 现在不存在, 不用处理
 - 这个坑**不只影响 pi-subagents**: 0.90.0 包里 `realpathSync.native` 有 33 处调用 / 17 个文件 (`shared/file-lease.js`、`agents/agents.js`、`missions/store.js`、`runs/background/scheduled-runs.js` 独占 13 处、`runs/shared/worktree*.js` 等), 任何一处碰到 `Z:` 盘路径都会炸. 同理, 任何别的 Node 程序用这个 API 处理 `Z:` 盘也会踩. 把 `TEMP` 整体挪到常规盘更彻底
 
 ## 八、换机器怎么做
@@ -302,7 +304,7 @@ FleetView 和检视器是 TUI 组件, 只能在交互会话里肉眼确认: 重�
 
 ### 路径
 
-- pi 1.7 的 `subagent({ action: "create" })` 把 user agent 写到 `C:\Users\Admin\.agents\<name>.md`.
+- pi 1.7 的 `subagent({ action: "create" })` 把 user agent 写到 `%USERPROFILE%\.agents\<name>.md`.
   官方 `docs/agents.md` 写的 `~/.pi/agent/agents/` 在本机不是实际落点.
 - 项目级仍是 `.pi/agents/<name>.md` (兼容 `.agents/**/*.md`).
 - 仓库源文件放 `pi-agent-setup/subagents/agents/<name>.md`, 本机 agent 路径用符号链接指过去, 改仓库即改 agent.
@@ -339,10 +341,10 @@ FleetView 和检视器是 TUI 组件, 只能在交互会话里肉眼确认: 重�
 
 ```bash
 # 1) 装依赖: 仓库版 pi.extensions 指 ./index.ts (源码), 靠 pi 用 jiti 现场转译
-cd D:/docs/github_repo/pi-subagents && npm install
+cd <本地 pi-subagents clone> && npm install
 
 # 2) 改本机 ~/.pi/agent/settings.json 的 packages, 用绝对路径替换 npm:pi-subagents
-#    ["D:/docs/github_repo/pi-subagents", "npm:billion-context"]
+#    ["<本地 pi-subagents clone>", "npm:billion-context"]
 
 # 3) 重启 pi (不是 /reload: 包对账在启动时做)
 ```

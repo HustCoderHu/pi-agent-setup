@@ -4,17 +4,20 @@
 
 本文只写 myge 自身的事实. pi-subagents 的通用机制, 路径落点与建链接手法见 [`subagent-setup.md`](subagent-setup.md) 第十节; 目录映射与部署见 [`deployment.md`](deployment.md).
 
-Last updated: 2026-12-05
+Last updated: 2026-12-07
 
 ## 一, 文件链路
 
 | 层 | 路径 | 说明 |
 |---|---|---|
-| 仓库源 | `D:/docs/github_repo/LLM/pi-agent-setup/subagents/agents/myge.md` | 唯一真源, 改这里 |
-| 用户级 | `C:/Users/xiaohu/.agents/myge.md` | symlink 指回仓库源 |
-| 项目级 | `D:/docs/github_repo/LLM/.agents/myge.md` | 同为 symlink, 指向同一文件 |
+| 仓库源 | `<LLM 仓库>/pi-agent-setup/subagents/agents/myge.md` | 唯一真源, 改这里 |
+| 用户级 | `%USERPROFILE%/.agents/myge.md` | symlink 指回仓库源 |
 
-`subagent({ action: "get", agent: "myge" })` 在 cwd 位于仓库内时解析到 **project 级**, 仓库外解析到 user 级. 两条链路终点是同一个文件, 行为一致.
+`<LLM 仓库>` 指本仓库根目录: 检出位置随主机变化, 盘符和父目录都不固定, 只有仓库内的相对目录名 (`pi-agent-setup/subagents/agents/`) 是固定的.
+
+`%USERPROFILE%` 是 Windows 环境变量: cmd 原样写, PowerShell 用 `$env:USERPROFILE`, bash/Git Bash 用 `~`.
+
+myge 只装用户级, 不建项目级链接. 当前没有任何项目级定义, 因此 `subagent({ action: "get", agent: "myge" })` 无论 cwd 在哪都解析到 user 级.
 
 改完不需要同步任何东西, 但必须 `/reload`: agent 目录快照只在会话启动或 reload 时刷新.
 
@@ -57,10 +60,10 @@ frontmatter 的 `async: true` 让默认走后台, 完成后以通知唤醒父会
 
 细化:
 
-- **MCP**: `mcp:exa` 是直连工具选择器, 解析成 `mcp__exa__web_search_exa` / `mcp__exa__web_fetch_exa` / `mcp__exa__agent_run` / `mcp__exa__agent_run_status`, 服务来自 `C:/Users/xiaohu/.pi/agent/mcp.json`. 写 `mcp:exa` 拿整台 server 的全部工具, 写 `mcp:exa/<tool>` 只拿单个.
+- **MCP**: `mcp:exa` 是直连工具选择器, 解析成 `mcp__exa__web_search_exa` / `mcp__exa__web_fetch_exa` / `mcp__exa__agent_run` / `mcp__exa__agent_run_status`, 服务来自 `%USERPROFILE%/.pi/agent/mcp.json`. 写 `mcp:exa` 拿整台 server 的全部工具, 写 `mcp:exa/<tool>` 只拿单个.
 - **codemode 拿不到 MCP**: 子会话 `searchTools('exa')` 返回 0. exa 只能走直连工具, 不要试图在 codemode 里调.
 - **扩展**: frontmatter 里没有 `extensions` 键 = 加载全部正常扩展. 想收窄写 `extensions: []` 或列路径; 想加只在子会话生效的扩展写 `subagentOnlyExtensions`.
-- **skill 规模**: 当前 `C:/Users/xiaohu/.agents/skills` 下有 9 个, 另加插件自带 (council-mode, pi-subagents 等).
+- **skill 规模**: `%USERPROFILE%/.agents/skills` 下的数量随主机和插件不同, 不写死, 以实际 `ls` 为准.
 
 ## 五, 变动维护矩阵
 
