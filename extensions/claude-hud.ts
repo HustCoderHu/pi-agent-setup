@@ -288,7 +288,11 @@ export default function (pi: ExtensionAPI) {
 			[" ", "dim"],
 			[`${percent === null ? "?" : value.toFixed(1)}% (${used === null ? "?" : tokens(used)}/${windowLabel(window)})`, "dim"],
 		];
-		return row(width, parts, [], theme);
+		const sid = ctx.sessionManager.getSessionId();
+		const right: Part[] = sid ? [[`sid ${sid}`, "dim"]] : [];
+		const name = ctx.sessionManager.getSessionName();
+		if (name) parts.push([" │ ", "dim"], [name, "dim"]);
+		return row(width, parts, right, theme);
 	}
 
 	function metaLine(ctx: ExtensionContext, footerData: { getGitBranch(): string | null; getAvailableProviderCount(): number }, width: number, theme: Theme): string {
