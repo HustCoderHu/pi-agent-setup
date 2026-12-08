@@ -14,9 +14,12 @@
 | `extensions/notify-popup.py` | `~/.pi/agent/extensions/notify-popup.py` | **symlink** |
 | `extensions/gateway-discovery.ts` | `~/.pi/agent/extensions/gateway-discovery.ts` | **symlink** |
 | `extensions/clear-editor.ts` | `~/.pi/agent/extensions/clear-editor.ts` | **symlink** |
+| `extensions/rtk.ts` | `~/.pi/agent/extensions/rtk.ts` | **symlink** |
 | `keybindings.json` | `~/.pi/agent/keybindings.json` | **symlink** |
 | `subagents/config.json` | `~/.pi/agent/extensions/subagent/config.json` | **symlink** |
 | `subagents/agents/<name>.md` | `~/.agents/<name>.md` | **symlink** |
+| `rtk/config.toml` | `%APPDATA%\rtk\config.toml`（`C:\Users\<你>\AppData\Roaming\rtk\config.toml`） | **symlink** |
+| `rtk/filters.toml` | `%APPDATA%\rtk\filters.toml` | **symlink** |
 | `scripts/*.mjs` | 不部署，就地运行 | - |
 | `*.md` 文档 | 不部署 | - |
 
@@ -27,6 +30,8 @@
 - 扩展、插件配置、自定义 agent 定义属于成品：链接后仓库是唯一真源，改仓库即改生效配置，不需要同步动作。
 - `*.example.json` 属于模板：链接等于把模板当配置文件手改，会污染仓库里的样例，所以必须拷。
 - 整个 `~/.pi/agent` 目录不要做 junction / symlinkd，里面还有 `sessions/`、`auth.json`，整目录进仓库既危险又会把会话历史带进 git。本机 `~/.pi` 是 `D:\docs\github_repo\LLM\.pi` 的 symlinkd，属历史遗留，新机器不要照抄。
+- rtk 的全局 filter 受 SHA-256 trust 保护：改完 `rtk/filters.toml` 必须在仓库目录下跑 `rtk trust -y`，否则静默退回内建 filter（62 个，无任何报错）。`rtk trust --list` 应同时有链接路径（`C:\...\AppData\Roaming\rtk\filters.toml`）和真实路径（`E:\...\rtk\filters.toml`）两条，缺后者时 filter 不生效；`rtk untrust` 会把全局条目一起撤销，之后同样要重跑。验证：`RTK_TOML_DEBUG=1 rtk adb devices` 应显示 `(68 filters loaded)` 和 `matched filter: 'adb'`。
+- `rtk init -g --agent pi` 若重新生成 `extensions/rtk.ts`，可能覆盖符号链接本身；生成后检查 `ls -la ~/.pi/agent/extensions/rtk.ts`，不是链接就重建。
 
 ## 三、建链接
 

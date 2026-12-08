@@ -1,0 +1,61 @@
+# User-global RTK filters — apply to all your projects.
+# Project-local .rtk/filters.toml takes precedence over these.
+# Docs: https://github.com/rtk-ai/rtk#custom-filters
+schema_version = 1
+
+# 1) PowerShell: strip CLIXML/ANSI/blank lines, cap width
+[filters.powershell]
+description = "Compact powershell/pwsh output"
+match_command = '^powershell\b|^pwsh\b'
+strip_ansi = true
+strip_lines_matching = ['^\s*$']
+truncate_lines_at = 160
+max_lines = 80
+on_empty = "powershell: ok"
+
+# 2) Flutter: strip progress/spinner noise
+[filters.flutter]
+description = "Compact flutter output"
+match_command = '^flutter\b'
+strip_ansi = true
+strip_lines_matching = ['^\s*$', '^\d+% \(']
+truncate_lines_at = 160
+tail_lines = 80
+on_empty = "flutter: ok"
+
+# 3) adb: strip daemon-start noise
+[filters.adb]
+description = "Compact adb output"
+match_command = '^adb\b'
+strip_ansi = true
+strip_lines_matching = ['^\s*$', '^\* daemon', '^adb server version']
+truncate_lines_at = 160
+max_lines = 100
+on_empty = "adb: ok"
+
+# 4) Full-path OpenSSH on Windows: built-in filter only matches bare ^ssh
+[filters.ssh-exe]
+description = "Compact full-path OpenSSH on Windows"
+match_command = '^ssh\.exe\b'
+strip_ansi = true
+strip_lines_matching = ['^\s*$', '^Warning: Permanently added', '^Connection to .+ closed']
+truncate_lines_at = 160
+max_lines = 100
+
+# 5) Nested adb over ssh: full command string is matched, quotes are stripped
+[filters.ssh-adb]
+description = "Compact adb output nested in ssh"
+match_command = '^ssh\b.*\badb(?:\.exe)?\b'
+strip_ansi = true
+strip_lines_matching = ['^\s*$', '^\* daemon', '^adb server version']
+truncate_lines_at = 120
+tail_lines = 80
+
+# 6) Nested flutter over ssh
+[filters.ssh-flutter]
+description = "Compact flutter output nested in ssh"
+match_command = '^ssh\b.*\bflutter\b'
+strip_ansi = true
+strip_lines_matching = ['^\s*$', '^\d+% \(', '^Waiting for another flutter command']
+truncate_lines_at = 120
+tail_lines = 80

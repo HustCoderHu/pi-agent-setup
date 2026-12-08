@@ -25,8 +25,9 @@
 | `settings.example.json` | 在用 `settings.json` 的样例（`skills` 指向本仓 `.claude/skills`，换机器改路径） |
 | `models.example.json` | `local-cpa` provider + `modelOverrides` 样例 |
 | `billion-context.example.json` | `bili` 配置样例 |
-| `extensions/` | `claude-hud.ts`（多行 footer + Claude 式流式状态行）、`notify.ts` + `notify-popup.py`（置顶弹窗）、`gateway-discovery.ts`（网关模型发现）、`clear-editor.ts`（`alt+c` 清空输入框） |
+| `extensions/` | `claude-hud.ts`（多行 footer + Claude 式流式状态行）、`notify.ts` + `notify-popup.py`（置顶弹窗）、`gateway-discovery.ts`（网关模型发现）、`clear-editor.ts`（`alt+c` 清空输入框）、`rtk.ts`（bash 命令转 `rtk rewrite`） |
 | `keybindings.json` | 键位覆盖（禁用内置 `app.clear` 的连按退出） |
+| `rtk/` | rtk 全局配置：`config.toml` + `filters.toml`（6 条自定义 filter：powershell / flutter / adb / ssh.exe / ssh-adb / ssh-flutter） |
 | `subagents/` | `config.json`（pi-subagents 配置）+ `agents/<name>.md`（自定义 agent） |
 | `scripts/` | `probe-gateway-models.mjs`（探测网关模型能力）、`pi-session-prune.mjs`（清死分叉） |
 
