@@ -225,6 +225,35 @@ cmd //c rmdir "C:\Users\<用户名>\.local\state\billion-context"
 
 **一个坑**：`sessions.dir` 指向一个已存在的文件时，bili 会拒绝启动并明确报错，不静默回退到默认盘（防止数据又被写回快满的盘）。所以填之前确认那个路径是目录。
 
+### 启动完整性自检开关（`BILI_STORAGE_QUICK_CHECK`）
+
+bili 默认在每次打开 `index.db` 时、迁移前跑一次 `PRAGMA quick_check`，只有 `<sessions.dir>/index.db.chk` 缓存的 verdict 命中时才跳过。库大、页缓存冷、盘慢时（HDD 上 96 MB 库实测 30-50 s）启动会卡在 100% 磁盘 IO。该开关默认 `on`，设置 `BILI_STORAGE_QUICK_CHECK=0` 可跳过这次自检：
+
+```powershell
+[Environment]::SetEnvironmentVariable("BILI_STORAGE_QUICK_CHECK", "0", "User")
+```
+
+等价的 cmd 写法：
+
+```cmd
+setx BILI_STORAGE_QUICK_CHECK 0
+```
+
+验证（直接读注册表，不依赖当前 shell 的环境）：
+
+```powershell
+(Get-ItemProperty -Path "HKCU:\Environment" -Name BILI_STORAGE_QUICK_CHECK).BILI_STORAGE_QUICK_CHECK
+# 0
+```
+
+注意：
+
+- 只对**新启动**的进程生效。已运行的 pi 和旧终端里派生的进程仍带旧环境，必须重启 pi，必要时关掉终端窗口重开。
+- 这是用户级变量（`HKCU\Environment`），不是系统级；不要加 `setx /M`。
+- 跳过的是启动自检，不是写入路径。坏页在启动时不再被发现；需要校验时用 `bili storage backup`，或停掉所有 pi 后离线跑 `PRAGMA integrity_check`。
+- bili 还会在 `<sessions.dir>/index.db.chk` 缓存上次 `quick_check` 通过的 verdict：只有 db/wal 的 size+mtime、schema 都没变，且没有其他 live writer 时才命中。多开 pi 时缓存经常失效，每次启动都会重扫；这时 `BILI_STORAGE_QUICK_CHECK=0` 的效果最明显。
+- 官方说明见 bili `docs/configuration.md` 的 `BILI_STORAGE_QUICK_CHECK` 条目（#4175）。
+
 ## 4. 提示词成本：三档，代价各不相同
 
 装完之后每请求都会多一段固定开销：工具定义 + 契约提示词 + 每条消息上的 `<acp>` 标记，本机实测 **outbound 比 inbound 多约 14.5 KiB**（`local` 处理耗时 163-404ms）。想削这段，有三档。
