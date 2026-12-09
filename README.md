@@ -17,6 +17,7 @@
 | [`desktop-notify-setup.md`](desktop-notify-setup.md) | 桌面通知弹窗：为何放弃 Windows toast、实现与样式、四类验证 |
 | [`gateway-model-discovery.md`](gateway-model-discovery.md) | 网关模型自动发现扩展：`refreshModels`、`modelOverrides` 坑、`thinkingLevelMap` |
 | [`billion-context-setup.md`](billion-context-setup.md) | 上下文压缩层 `billion-context`：三档提示词、五档触发、压缩对前缀缓存的代价 |
+| [`billion-context-cleanup.md`](billion-context-cleanup.md) | 从 bili 迁到 pi-vcc：卸载、数据归档、残留清理、验证 |
 | [`session-prune.md`](session-prune.md) | 会话文件死分叉清理脚本的用法与上游 issue |
 | [`keybindings.md`](keybindings.md) | 清空输入框改为 `alt+c` 单键单行为，去掉内置 `ctrl+c` 连按退出 |
 
@@ -25,6 +26,7 @@
 | `settings.example.json` | 在用 `settings.json` 的样例（`skills` 指向本仓 `.claude/skills`，换机器改路径） |
 | `models.example.json` | `local-cpa` provider + `modelOverrides` 样例 |
 | `billion-context.example.json` | `bili` 配置样例 |
+| `pi-vcc-config.json` | pi-vcc 压缩扩展配置（接管 compaction），symlink 到 `~/.pi/agent/pi-vcc-config.json` |
 | `extensions/` | `claude-hud.ts`（多行 footer + Claude 式流式状态行）、`notify.ts` + `notify-popup.py`（置顶弹窗）、`gateway-discovery.ts`（网关模型发现）、`clear-editor.ts`（`alt+c` 清空输入框）、`rtk.ts`（bash 命令转 `rtk rewrite`） |
 | `keybindings.json` | 键位覆盖（禁用内置 `app.clear` 的连按退出） |
 | `rtk/` | rtk 全局配置：`config.toml` + `filters.toml`（6 条自定义 filter：powershell / flutter / adb / ssh.exe / ssh-adb / ssh-flutter） |

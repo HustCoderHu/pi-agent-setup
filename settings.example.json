@@ -2,7 +2,8 @@
   "$schema": "https://pi.dev/schemas/settings.schema.json",
   "lastChangelogVersion": "1.7.0",
   "compaction": {
-    "enabled": true
+    "enabled": true,
+    "reserveTokens": 750000
   },
   "enableSkillCommands": true,
   "skills": ["D:/docs/github_repo/LLM/.claude/skills", "!paseo*", "!find-skills", "!database-migrations", "!api-design", "!python-pro", "!git-workflow", "!golang-testing", "!docker-patterns", "!django-patterns", "!python-patterns", "!golang-patterns", "!python-testing", "!backend-patterns"],

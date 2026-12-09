@@ -16,6 +16,7 @@
 | `extensions/clear-editor.ts` | `~/.pi/agent/extensions/clear-editor.ts` | **symlink** |
 | `extensions/rtk.ts` | `~/.pi/agent/extensions/rtk.ts` | **symlink** |
 | `keybindings.json` | `~/.pi/agent/keybindings.json` | **symlink** |
+| `pi-vcc-config.json` | `~/.pi/agent/pi-vcc-config.json` | **symlink** |
 | `subagents/config.json` | `~/.pi/agent/extensions/subagent/config.json` | **symlink** |
 | `subagents/agents/<name>.md` | `~/.agents/<name>.md` | **symlink** |
 | `rtk/config.toml` | `%APPDATA%\rtk\config.toml`（`C:\Users\<你>\AppData\Roaming\rtk\config.toml`） | **symlink** |

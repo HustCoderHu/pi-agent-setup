@@ -407,10 +407,10 @@ bili 的引用是**内容哈希**，字节一变就认不出来。结果是摘�
 
 ```bash
 bili plugin remove pi                 # 从 settings.json 的 packages 里摘掉
-npm uninstall -g billion-context      # 删包
+volta uninstall billion-context       # 本机 bili 由 Volta 管理(npm root -g 在 D 盘, 不含它)
 ```
 
-然后手动处理残留：`~/.config/billion-context/`（配置）、`<dataDir>`（会话索引，占空间最大）、`<stateDir>`（日志与注册表）。若按第 3 节做过存储迁移，后两处中一部分已是 junction，删之前先 `rmdir` 掉链接，别顺着链接把 D 盘真实数据删了。
+完整清理(pi 托管副本、settings 备份、配置、数据归档)与迁移到 pi-vcc 的实测步骤见 [`billion-context-cleanup.md`](billion-context-cleanup.md).
 
 卸载后记得把 `~/.pi/agent/settings.json` 里的 `compaction.enabled` 留着 `true` —— 没了 bili 的超窗兜底，pi 自己的压缩就是唯一保险。
 
